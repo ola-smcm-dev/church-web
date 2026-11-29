@@ -1,7 +1,9 @@
 /* =====================================================
    PARISHIONERS PAGE — js/parishioners.js  (parishioners.html)
 
-   "Sign in with Google" → month calendar of Mass / food / prayer offerings → request form.
+   "Sign in with Google" → parishioners-only month calendar → request form.
+   The kinds of request (their names, letters, hints) are NOT written in this public file: the Apps Script sends them
+   after sign-in (see kindsForClient_ in Code.gs), so new kinds need no change here.
    Everything private lives in the Apps Script (Parishioners-API/Code.gs). This page only shows what that
    script returns AFTER it has checked the Google sign-in against the approved parishioners list.
 
@@ -30,8 +32,20 @@
 
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  var KIND_LABEL = { mass: "Holy Mass offering", food: "Food offering", prayer: "Prayer at a home", other: "Offering" };
-  var KIND_LETTER = { mass: "M", food: "F", prayer: "P", other: "O" };
+  // Everything about a kind of request (label, letter, hints) comes from the server after sign-in. These are only the
+  // neutral fallbacks used if the server does not send a field.
+  function kindInfo(k) {
+    var i = ((state.sess && state.sess.kinds) || {})[k] || {};
+    var label = i.label || "Entry";
+    return {
+      label: label, short: i.short || label, letter: i.letter || label.charAt(0).toUpperCase() || "•",
+      textLabel: i.textLabel || "Notes for the admins (optional)", hint: i.hint || "", typeLegend: i.typeLegend || "Which one?",
+      showType: i.showType != null ? !!i.showType : (i.types || []).length > 1,
+      canRequest: i.canRequest !== false, types: i.types || []
+    };
+  }
+  function requestKinds() { return Object.keys((state.sess && state.sess.kinds) || {}).filter(function (k) { return kindInfo(k).canRequest; }); }
+  function kindTitle(k, type) { var i = kindInfo(k); return (i.showType && type) ? type : i.label; }
 
   // ── tiny helpers ──────────────────────────────────────────────
   function el(tag, cls, text) {
@@ -174,6 +188,7 @@
   function enterMain() {
     state.today = state.sess.today || localToday();
     $("pzFamily").textContent = state.sess.family;
+    renderLegend();
     showScreen("main");
     var p = parts(todayStr());
     state.month = monthKey(p.y, p.m);
@@ -223,11 +238,29 @@
 
   function itemsFor(date) { return (state.cache[date.slice(0, 7)] || []).filter(function (i) { return i.d === date; }); }
 
-  // A pill: letter (M / F / P), solid = Confirmed, dashed = Requested
+  // The key above the calendar, built from what the server sent
+  function renderLegend() {
+    var ul = $("pzLegend"); if (!ul) return;
+    clear(ul);
+    var ks = requestKinds();
+    ks.forEach(function (k) {
+      var i = kindInfo(k), li = el("li");
+      var p = el("span", "pz-pill pz-pill--c", i.letter); p.setAttribute("aria-hidden", "true");
+      li.appendChild(p); li.appendChild(document.createTextNode(" " + i.short));
+      ul.appendChild(li);
+    });
+    var L = ks.length ? kindInfo(ks[0]).letter : "•";
+    var a = el("li"), pa = el("span", "pz-pill pz-pill--c", L); pa.setAttribute("aria-hidden", "true");
+    a.appendChild(pa); a.appendChild(document.createTextNode(" solid = Confirmed")); ul.appendChild(a);
+    var b = el("li"), pb = el("span", "pz-pill pz-pill--p", L + "?"); pb.setAttribute("aria-hidden", "true");
+    b.appendChild(pb); b.appendChild(document.createTextNode(" dashed = Requested")); ul.appendChild(b);
+  }
+
+  // A pill: one letter per kind (sent by the server), solid = Confirmed, dashed = Requested
   function pill(kind, status, count, own) {
     var p = el("span", "pz-pill " + (status === "c" ? "pz-pill--c" : "pz-pill--p") + (own ? " pz-pill--own" : ""));
     p.setAttribute("aria-hidden", "true");
-    p.textContent = (KIND_LETTER[kind] || "O") + (count > 1 ? count : "") + (status === "c" ? "" : "?");
+    p.textContent = kindInfo(kind).letter + (count > 1 ? count : "") + (status === "c" ? "" : "?");
     return p;
   }
 
@@ -255,7 +288,7 @@
       Object.keys(seen).forEach(function (k) { var g = seen[k]; row.appendChild(pill(g.k, g.s, g.n, g.o)); });
       btn.appendChild(row);
       var label = longDate(date);
-      if (its.length) label += ", " + its.length + (its.length === 1 ? " offering" : " offerings");
+      if (its.length) label += ", " + its.length + (its.length === 1 ? " entry" : " entries");
       else if (date >= today) label += ", open";
       if (date === today) label += ", today";
       btn.setAttribute("aria-label", label);
@@ -275,8 +308,8 @@
     clear(box);
     var items = (state.cache[state.month] || []).slice();
     var head = $("pzListHead");
-    head.textContent = "Offerings in " + MONTHS[month2(state.month).m - 1];
-    if (!items.length) { box.appendChild(el("p", "pz-empty", "Nothing has been offered or requested this month yet. Every date is open.")); return; }
+    head.textContent = "Listed in " + MONTHS[month2(state.month).m - 1];
+    if (!items.length) { box.appendChild(el("p", "pz-empty", "Nothing has been listed or requested this month yet. Every date is open.")); return; }
     var byDate = {};
     items.forEach(function (i) { (byDate[i.d] = byDate[i.d] || []).push(i); });
     Object.keys(byDate).sort().forEach(function (d) {
@@ -294,10 +327,10 @@
     });
   }
 
-  // "Holy Mass offering · Kallarackal Family  [Confirmed]"
+  // "<kind> · <Family name>  [Confirmed]"
   function pillText(i) {
     var wrap = el("span", "pz-ltxt");
-    wrap.appendChild(el("span", "pz-lkind", KIND_LABEL[i.k] === "Prayer at a home" && i.t ? i.t : (KIND_LABEL[i.k] || "Offering")));
+    wrap.appendChild(el("span", "pz-lkind", kindTitle(i.k, i.t)));
     wrap.appendChild(document.createTextNode(" · "));
     wrap.appendChild(el("span", "pz-lfam", i.f + (i.o ? " (your family)" : "")));
     wrap.appendChild(statusTag(i.s));
@@ -339,13 +372,13 @@
 
     dlgBody.appendChild(el("h3", "pz-sub", "On this date"));
     if (!its.length) {
-      dlgBody.appendChild(el("p", "pz-empty", isPast ? "Nothing was offered on this date." : "Nothing has been offered or requested yet. This date is open."));
+      dlgBody.appendChild(el("p", "pz-empty", isPast ? "Nothing was listed on this date." : "Nothing has been listed or requested yet. This date is open."));
     } else {
       var ul = el("ul", "pz-ilist");
       its.forEach(function (i) {
         var li = el("li", "pz-iitem" + (i.s === "c" ? " is-c" : " is-p"));
         var top = el("span", "pz-itop");
-        top.appendChild(el("strong", null, (i.k === "prayer" && i.t) ? i.t : (KIND_LABEL[i.k] || "Offering")));
+        top.appendChild(el("strong", null, kindTitle(i.k, i.t)));
         top.appendChild(statusTag(i.s));
         li.appendChild(top);
         li.appendChild(el("span", "pz-ifam", i.f + (i.o ? " (your family)" : "")));
@@ -359,15 +392,15 @@
     dlgBody.appendChild(el("h3", "pz-sub", "Make a request"));
     var sess = state.sess;
     var lim = sess.limits || {};
-    var kinds = ["mass", "food", "prayer"];
+    var kinds = requestKinds();
     var choose = el("div", "pz-choose");
     kinds.forEach(function (k) {
       var count = its.filter(function (i) { return i.k === k; }).length;
       var mine = its.some(function (i) { return i.k === k && i.o; });
       var full = lim[k] && count >= lim[k];
       var b = el("button", "pz-kind"); b.type = "button"; b.setAttribute("data-kind", k);
-      b.appendChild(el("span", "pz-kind-t", (sess.kinds[k] && sess.kinds[k].label) || KIND_LABEL[k]));
-      var why = mine ? "Your family has already requested this" : (full ? (k === "food" ? "Already taken for this date" : "Already taken for this date") : "");
+      b.appendChild(el("span", "pz-kind-t", kindInfo(k).label));
+      var why = mine ? "Your family has already requested this" : (full ? "Already taken for this date" : "");
       if (why) { b.disabled = true; b.appendChild(el("span", "pz-kind-w", why)); }
       else b.addEventListener("click", function () { openForm(k); });
       choose.appendChild(b);
@@ -382,7 +415,7 @@
     state.rid = newId();
     var date = state.dlgDate;
     var sess = state.sess;
-    var info = sess.kinds[kind] || { label: KIND_LABEL[kind], types: [] };
+    var info = kindInfo(kind);
     clear(dlgBody);
     dlgTitle.textContent = info.label;
     dlgBody.appendChild(el("p", "pz-formdate", longDate(date)));
@@ -393,7 +426,7 @@
 
     if (info.types.length > 1) {
       var fs = el("fieldset", "pz-fs");
-      fs.appendChild(el("legend", null, "Which prayer?"));
+      fs.appendChild(el("legend", null, info.typeLegend));
       info.types.forEach(function (t, i) {
         var lab = el("label", "pz-radio");
         var r = el("input"); r.type = "radio"; r.name = "pzType"; r.value = t; if (i === 0) r.checked = true;
@@ -403,10 +436,10 @@
       form.appendChild(fs);
     }
 
-    var tLab = el("label", "pz-lab", kind === "mass" ? "Intention (optional)" : "Notes for the admins (optional)");
+    var tLab = el("label", "pz-lab", info.textLabel);
     tLab.setAttribute("for", "pzText");
     var ta = el("textarea", "pz-in"); ta.id = "pzText"; ta.rows = 3; ta.maxLength = 300;
-    ta.placeholder = kind === "mass" ? "For example: for our parents, thanksgiving, in memory of …" : (kind === "food" ? "For example: what you plan to bring" : "For example: preferred time");
+    ta.placeholder = info.hint;
     form.appendChild(tLab); form.appendChild(ta);
 
     var pLab = el("label", "pz-lab", "Phone (optional)");
@@ -414,7 +447,7 @@
     var ph = el("input", "pz-in"); ph.id = "pzPhone"; ph.type = "tel"; ph.maxLength = 25; ph.autocomplete = "tel"; ph.inputMode = "tel";
     form.appendChild(pLab); form.appendChild(ph);
 
-    form.appendChild(el("p", "pz-fine", "Your family name (" + sess.family + ") will be shown to other signed-in parishioners on the calendar. Your intention, notes and phone number are seen only by the parish admins."));
+    form.appendChild(el("p", "pz-fine", "Your family name (" + sess.family + ") will be shown to other signed-in parishioners on the calendar. Anything you type in the notes box, and your phone number, are seen only by the parish admins."));
 
     var msg = el("p", "pz-formmsg"); msg.setAttribute("role", "alert"); form.appendChild(msg);
 

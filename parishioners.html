@@ -111,7 +111,7 @@
       <div class="page-hero-inner container">
         <p class="page-hero-eyebrow">Our Parish</p>
         <h1>Parishioners</h1>
-        <p class="page-hero-sub">Mass, food and prayer offerings &mdash; for signed-in parishioners</p>
+        <p class="page-hero-sub">Content for registered parishioners</p>
       </div>
     </div>
 
@@ -124,7 +124,7 @@
 
         <div id="pzSignin" class="pz-card pz-center" hidden>
           <h2 class="pz-h">Parishioners only</h2>
-          <p>Sign in with the Google account (Gmail) that is registered with the parish to see the offerings calendar and to request a date for a Holy Mass offering, a food offering or a prayer at your home.</p>
+          <p>This area is for registered parishioners. Sign in with the Google account (Gmail) registered with the parish to see content that is meant only for our parish family. More content will be added over time.</p>
           <div id="pzGoogleBtn" class="pz-gbtn"></div>
           <p id="pzMsg" class="pz-msg" role="alert" aria-live="assertive"></p>
           <p class="pz-fine">Not able to sign in? Ask the parish office to add your email address to the parish list. Each family can register up to two email addresses. We use your Google sign-in only to check your email address; we do not see your Google password.</p>
@@ -136,14 +136,8 @@
             <p class="pz-who">Signed in: <strong id="pzFamily"></strong></p>
             <button type="button" class="pz-link" id="pzSignOut">Sign out</button>
           </div>
-          <p class="pz-intro">Tap a date to see what has been offered and to make a request.</p>
-          <ul class="pz-legend" aria-label="Key to the calendar">
-            <li><span class="pz-pill pz-pill--c" aria-hidden="true">M</span> Holy Mass</li>
-            <li><span class="pz-pill pz-pill--c" aria-hidden="true">F</span> Food</li>
-            <li><span class="pz-pill pz-pill--c" aria-hidden="true">P</span> Prayer at a home</li>
-            <li><span class="pz-pill pz-pill--c" aria-hidden="true">M</span> solid = Confirmed</li>
-            <li><span class="pz-pill pz-pill--p" aria-hidden="true">M?</span> dashed = Requested</li>
-          </ul>
+          <p class="pz-intro">Tap a date to see what is already listed and to make a request.</p>
+          <ul class="pz-legend" id="pzLegend" aria-label="Key to the calendar"></ul>
 
           <div class="pz-monthbar">
             <button type="button" class="pz-nav-b" id="pzPrev" aria-label="Previous month">&larr;</button>
@@ -225,6 +219,6 @@
 
   <a href="#main-content" class="back-to-top" id="backToTop" aria-label="Back to top">&#8679;</a>
   <script src="js/main.js?v=20261128"></script>
-  <script src="js/parishioners.js?v=20261128"></script>
+  <script src="js/parishioners.js?v=20261129"></script>
 </body>
 </html>
