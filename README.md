@@ -16,7 +16,8 @@ The website for Our Lady Of Assumption Syro Malabar Catholic Mission, Fairfield,
 | `about-syro-malabar-church.html` | **About → The Syro Malabar Church** — origins, liturgy, communion with Rome |
 | `faith-formation.html` | **Faith Formation** landing page (Religious Education, CML, Youth Faith Formation) |
 | `cml.html`, `youth-faith-formation.html` | Faith Formation sub-pages — "coming soon" placeholders (`noindex`) |
-| `prayer-books.html` | **Prayer Books** (single page, no sub-menu). Book cards are built automatically from a Google Drive "Prayer Books" folder: each sub-folder = a section, each file = a book (see Code.gs `?action=books`). Shows a "coming soon" note until the folder is connected; `noindex` until it has content |
+| `parishioners.html` | **Parishioners** (sign-in with Google). After sign-in it holds the sections: the dates & requests calendar, **Songs** and **Prayer Books** (see "Parishioners page" below) |
+| `songs.html`, `prayer-books.html`, `resources.html` | Only small redirect stubs to the Parishioners page (old links keep working). They are not in the menu |
 
 ## How content updates without a deploy
 
@@ -33,12 +34,14 @@ Editing a sheet or re-deploying the relevant Apps Script is enough to change thi
 
 ```
 index.html, calendar.html, media.html, religious-education.html, about-*.html,
-faith-formation.html, cml.html, youth-faith-formation.html, prayer-books.html
+faith-formation.html, cml.html, youth-faith-formation.html, parishioners.html
 tools/stamp_nav.py   — writes the shared menu + footer Quick Links into every page (see below)
 css/style.css        — all site styles (navy/gold/cream theme, Playfair Display + Lato)
 js/main.js           — CONFIG block, sheet/CSV loaders, mass times, settings, events,
                         calendar, upcoming events, daily-reading card
 js/media.js          — video playlist + photo album/slideshow/lightbox logic
+js/parishioners.js   — sign-in, section tabs/landing, the calendar and request form
+js/songs.js          — the Songs section (data comes from the private API, not from this site)
 images/              — logo, hero photo (+ WebP variant), staff photos, QR code, icons
 CNAME, .nojekyll     — GitHub Pages configuration
 sitemap.xml, robots.txt
@@ -69,15 +72,20 @@ The top bar + menu are identical on every page and are **stamped into each page'
 - Any new page should carry the standard SEO `<head>` block (canonical link, Open Graph tags including `og:site_name`, meta description) used on the existing pages, and be added to `sitemap.xml` (or excluded via `robots.txt` if it's meant to stay unlisted).
 - Feast days and days of obligation come from the `SyroMalabarDates` tab of the WebAdmin sheet (published as CSV; `CONFIG.syroDatesSheetUrl` in `js/main.js`). Fixed feasts (e.g. "December 25") repeat every year automatically; movable feasts (rule text such as "Third Friday of Apostles") are worked out from the Easter date. An optional `Resolved Date` column overrides the computed date for a given year. The old hand-typed `IMPORTANT_DATES` list is gone.
 
-## Resources, Songs (added 2026-11-27)
-- `resources.html` is the hub of the **Resources** menu (Prayer Books, Songs). The menu itself lives in `tools/stamp_nav.py` (re-run it after editing).
-- `songs.html` + `js/songs.js` show about 8,300 song lyrics (Malayalam and Manglish) with an A to Z index, search (title + first 4 lines) and a language toggle. The song text lives in the static `songs/` folder (`index.json`, `search.json`, `c/NNN.json`), which is **generated** by `tools/build_songs.py` from the big source JSON (keep that source file outside the website folder, e.g. in `Claude outputs`, and never upload it).
-  Rebuild: `python3 tools/build_songs.py "Claude outputs/qurbana_songs_lyrics.json"` from the website folder, then upload the whole `songs/` folder.
-- `songs.html` and `resources.html` are `noindex` for now; no credits are shown (to be decided).
+## Songs and Prayer Books (moved into the Parishioners page 2026-11-29)
+- **There is no Resources menu any more.** Songs and Prayer Books are sections of the Parishioners page (`parishioners.html#songs`, `#books`). `songs.html`, `prayer-books.html` and `resources.html` remain only as redirect stubs.
+- **Songs are private.** The ~8,300 song lyrics are NOT in this repository. They are 90 small JSON files in a private Google Drive folder (owned by the dev account) and are handed out only to signed-in parishioners by the Parishioners API (`songdata` action in `Claude outputs\Parishioners-API\Code.gs`). `js/songs.js` fetches them through the API and keeps a copy on the device for a day (IndexedDB), removed at Sign out.
+- **Anonymous counters.** `js/main.js` -> `initVisitCounter()` sends one count per public page opened (page, device type, system, browser, language, time-zone region, where the visitor came from, new-device flag; no IP, cookie or id) to the Quiz API (`action=hit`, tabs "Site Hits" / "Site Summary" in the private Quiz Bank sheet); quiz starts/finishes go to "Quiz Stats". Not counted: the Parishioners page, Do Not Track / GPC, bots, and devices that opened `index.html#nostats`. See `Claude outputs\Quiz\SETUP-QUIZ.txt` (Parts 3b and 3c) and section 10 of `privacy.html`.
+- Rebuild the song files: `python3 build_songs.py SOURCE.json OUTDIR` in `Claude outputs\Songs-Tool`, upload the files to the private Drive folder, run `setupSongs` in the Parishioners script. Steps: `Claude outputs\Songs-Tool\SETUP-SONGS-PRIVATE.txt`. Keep the source JSON outside this repo.
+- **Prayer Books** are still read from the shared Google Drive "Prayer Books" folder through the Media API (`?action=books`, see `initPrayerBooks` in `js/main.js`); only the page moved. The folder is shared by link, so the books themselves are not private.
 
 ## Parishioners page (parishioners.html) - added 2026-11-28
-Private area for registered parishioners: **Sign in with Google** -> parishioners-only calendar (family name + Confirmed or
-Requested) -> request form. More parishioner-only content can be added later. The page itself holds no parish data and does not
+Private area for registered parishioners: **Sign in with Google** -> a landing screen with one card per section (the same sections
+appear as tabs): the parishioners-only calendar (family name + Confirmed or Requested) with its request form, Songs, and Prayer Books.
+The section names and descriptions come from the Apps Script after sign-in (`SECTIONS` in `Code.gs`). Page addresses: `#home`,
+`#calendar`, `#songs`, `#songs/letter=A`, `#songs/song=123`, `#books`. The sign-in lasts 5 hours (`SESSION_HOURS`) and is kept in
+`localStorage` (key `ola_pz_session_v2`) so closing the browser does not sign anyone out; Sign out removes it.
+To add a section: add a panel `id="pzPanel-<id>"` to `parishioners.html`, a module that registers in `window.OLAHub.mods`, and an entry in `SECTIONS`. The page itself holds no parish data and does not
 name the kinds of request (their names come from the Apps Script after sign-in); everything comes from the Apps Script in
 `Claude outputs\Parishioners-API\Code.gs` after it has checked the Google sign-in against the parishioners list in the WebAdmin
 workbook. New requests are written as Pending rows in a private tab and approved in WebAdmin as before.

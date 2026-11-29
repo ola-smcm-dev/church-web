@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261128b">
+  <link rel="stylesheet" href="css/style.css?v=20261129d">
   <script src="js/seasonal.js?v=20261105"></script>
 </head>
 <body class="subpage">
@@ -81,14 +81,6 @@
             <li><a href="quiz.html">Bible Quiz - Dei Verbum</a></li>
           </ul>
         </li>
-        <li class="nav-item has-sub">
-          <a class="nav-link" href="resources.html">Resources</a>
-          <button type="button" class="nav-sub-toggle" aria-expanded="false" aria-label="Show Resources pages"><svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <ul class="nav-sub">
-            <li><a href="prayer-books.html">Prayer Books</a></li>
-            <li><a href="songs.html">Songs</a></li>
-          </ul>
-        </li>
         <li class="nav-item">
           <a class="nav-link" href="calendar.html">Parish Calendar</a>
         </li>
@@ -127,6 +119,7 @@
           <p>This area is for registered parishioners. Sign in with the Google account (Gmail) registered with the parish to see content that is meant only for our parish family. More content will be added over time.</p>
           <div id="pzGoogleBtn" class="pz-gbtn"></div>
           <p id="pzMsg" class="pz-msg" role="alert" aria-live="assertive"></p>
+          <p class="pz-fine">You stay signed in on this device for a few hours. On a shared phone or computer, please use Sign out when you finish.</p>
           <p class="pz-fine">Not able to sign in? Ask the parish office to add your email address to the parish list. Each family can register up to two email addresses. We use your Google sign-in only to check your email address; we do not see your Google password.</p>
           <p class="pz-fine">By signing in you agree to the <a href="terms.html">Terms of Use</a> and the <a href="privacy.html">Privacy Policy</a>.</p>
         </div>
@@ -136,20 +129,84 @@
             <p class="pz-who">Signed in: <strong id="pzFamily"></strong></p>
             <button type="button" class="pz-link" id="pzSignOut">Sign out</button>
           </div>
-          <p class="pz-intro">Tap a date to see what is already listed and to make a request.</p>
-          <ul class="pz-legend" id="pzLegend" aria-label="Key to the calendar"></ul>
 
-          <div class="pz-monthbar">
-            <button type="button" class="pz-nav-b" id="pzPrev" aria-label="Previous month">&larr;</button>
-            <h2 class="pz-mtitle" id="pzMonthTitle" aria-live="polite"></h2>
-            <button type="button" class="pz-nav-b" id="pzNext" aria-label="Next month">&rarr;</button>
+          <!-- the sections (names come from the server after sign-in) -->
+          <nav class="pz-tabs" id="pzTabs" aria-label="Sections" hidden></nav>
+
+          <!-- landing: one card per section -->
+          <div id="pzHub" hidden>
+            <p class="pz-intro">Choose what you would like to open.</p>
+            <div class="sub-cards" id="pzCards"></div>
           </div>
-          <div class="pz-monthbar"><button type="button" class="pz-nav-b" id="pzTodayBtn">This month</button></div>
-          <div id="pzStatus" class="pz-status" role="status" aria-live="polite"></div>
-          <div id="pzGrid" class="pz-grid"></div>
 
-          <h2 class="pz-list-head" id="pzListHead"></h2>
-          <div id="pzList"></div>
+          <!-- section 1 -->
+          <div class="pz-panel" id="pzPanel-calendar" role="region" hidden>
+    <p class="pz-intro">Tap a date to see what is already listed and to make a request.</p>
+            <ul class="pz-legend" id="pzLegend" aria-label="Key to the calendar"></ul>
+
+            <div class="pz-monthbar">
+              <button type="button" class="pz-nav-b" id="pzPrev" aria-label="Previous month">&larr;</button>
+              <h2 class="pz-mtitle" id="pzMonthTitle" aria-live="polite"></h2>
+              <button type="button" class="pz-nav-b" id="pzNext" aria-label="Next month">&rarr;</button>
+            </div>
+            <div class="pz-monthbar"><button type="button" class="pz-nav-b" id="pzTodayBtn">This month</button></div>
+            <div id="pzStatus" class="pz-status" role="status" aria-live="polite"></div>
+            <div id="pzGrid" class="pz-grid"></div>
+
+            <h2 class="pz-list-head" id="pzListHead"></h2>
+            <div id="pzList"></div>
+          </div>
+
+          <!-- section 2 -->
+          <div class="pz-panel" id="pzPanel-songs" role="region" hidden>
+            <div class="sg-wrap">
+      <div id="sgBrowse">
+                <form class="sg-search" id="sgSearchForm" role="search">
+                  <label class="sg-sr" for="sgQ">Search songs</label>
+                  <input class="sg-q" id="sgQ" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search by title or first lines (Manglish or മലയാളം)">
+                  <button type="button" class="sg-clear" id="sgClear" aria-label="Clear search" hidden>&#x2715;</button>
+                </form>
+                <p class="sg-hint">Searches song titles and the first four lines. <span id="sgTotal"></span></p>
+
+                <nav class="sg-az" id="sgAZ" aria-label="Songs by first letter"></nav>
+
+                <div id="sgStatus" class="sg-status" role="status" aria-live="polite">Loading songs&hellip;</div>
+                <h2 class="sg-list-head" id="sgListHead" aria-live="polite"></h2>
+                <ul class="sg-list" id="sgList"></ul>
+                <button type="button" class="sg-more" id="sgMore" hidden></button>
+                <noscript><p class="sg-msg">Please turn on JavaScript to browse the songs.</p></noscript>
+              </div>
+
+              <article id="sgSong" hidden>
+                <a href="#" class="sg-back" id="sgBack">&larr; All songs</a>
+                <h2 class="sg-title" id="sgTitle" tabindex="-1"></h2>
+                <div class="sg-tools">
+                  <div class="sg-seg" role="group" aria-label="Lyrics language">
+                    <button type="button" id="sgLangML" class="sg-seg-b" lang="ml" aria-pressed="true">മലയാളം</button>
+                    <button type="button" id="sgLangMG" class="sg-seg-b" aria-pressed="false">Manglish</button>
+                  </div>
+                  <div class="sg-size" role="group" aria-label="Text size">
+                    <button type="button" id="sgSmaller" class="sg-size-b" aria-label="Smaller text">A&minus;</button>
+                    <button type="button" id="sgBigger" class="sg-size-b" aria-label="Larger text">A+</button>
+                  </div>
+                </div>
+                <p id="sgSongMsg" class="sg-msg"></p>
+                <div id="sgLyrics" class="sg-lyrics"></div>
+              </article>
+            </div>
+          </div>
+
+          <!-- section 3 (the box is filled by initPrayerBooks in js/main.js when the section is opened) -->
+          <div class="pz-panel" id="pzPanel-books" role="region" hidden>
+            <div id="pzBooksRoot" class="books-root" aria-live="polite">
+              <div class="sp-card coming-soon">
+                <p class="coming-soon-badge">Coming soon</p>
+                <h3>Prayer books are being added</h3>
+                <p>The prayer books used in our church and for prayer in the home will be listed here, ready to read or download.</p>
+                <p style="margin-top:.75rem;">In the meantime, please <a href="index.html#contact">contact us</a> and we will be glad to help.</p>
+              </div>
+            </div>
+          </div>
         </div>
 
         <noscript><p class="pz-card">Please turn on JavaScript to sign in.</p></noscript>
@@ -185,7 +242,6 @@
           <ul role="list">
             <li><a href="about-church.html">About Our Church</a></li>
             <li><a href="faith-formation.html">Faith Formation</a></li>
-            <li><a href="resources.html">Resources</a></li>
             <li><a href="calendar.html">Parish Calendar</a></li>
             <li><a href="parish-life.html">Parish Life</a></li>
             <li><a href="parishioners.html">Parishioners</a></li>
@@ -218,7 +274,8 @@
   </footer>
 
   <a href="#main-content" class="back-to-top" id="backToTop" aria-label="Back to top">&#8679;</a>
-  <script src="js/main.js?v=20261128"></script>
-  <script src="js/parishioners.js?v=20261129"></script>
+  <script src="js/main.js?v=20261129v"></script>
+  <script src="js/parishioners.js?v=20261129b"></script>
+  <script src="js/songs.js?v=20261129"></script>
 </body>
 </html>

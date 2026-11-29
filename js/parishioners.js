@@ -1,9 +1,11 @@
 /* =====================================================
    PARISHIONERS PAGE — js/parishioners.js  (parishioners.html)
 
-   "Sign in with Google" → parishioners-only month calendar → request form.
-   The kinds of request (their names, letters, hints) are NOT written in this public file: the Apps Script sends them
-   after sign-in (see kindsForClient_ in Code.gs), so new kinds need no change here.
+   "Sign in with Google" → the parishioners-only area. It has SECTIONS (a calendar with a request form, songs, prayer
+   books). Their names and descriptions are NOT written in this public file: the Apps Script sends them after sign-in
+   (see SECTIONS and kindsForClient_ in Code.gs), so changes there need no change here.
+   Page address:  #home (or none) = landing cards,  #calendar,  #books,  #songs  and  #songs/<what>  (see js/songs.js).
+   A section module (songs.js) registers itself in  window.OLAHub.mods  and uses  OLAHub.call(...)  for its data.
    Everything private lives in the Apps Script (Parishioners-API/Code.gs). This page only shows what that
    script returns AFTER it has checked the Google sign-in against the approved parishioners list.
 
@@ -11,7 +13,9 @@
    Safety notes:
      • All text from the server is written with textContent (never innerHTML).
      • The Google sign-in script is loaded only on this page, and only when nobody is signed in.
-     • The session (a short signed token from our script) lives in sessionStorage: it ends when the tab closes.
+     • The session (a signed token from our script, valid for a few hours) is kept in this browser's localStorage so
+       that closing the browser does not sign anyone out in the middle of Mass. "Sign out" removes it, and the
+       script re-checks the parish list on every request.
    ===================================================== */
 (function () {
   "use strict";
@@ -19,7 +23,8 @@
   var cfg = (typeof CONFIG !== "undefined") ? CONFIG : {};
   var API = cfg.parishionersApiUrl ? String(cfg.parishionersApiUrl) : "";
   var CLIENT_ID = cfg.googleClientId ? String(cfg.googleClientId) : "";
-  var KEY = "ola_pz_session_v1";
+  var KEY = "ola_pz_session_v2";
+  var OLD_KEY = "ola_pz_session_v1";        // earlier versions kept the session in sessionStorage
 
   var root = document.getElementById("pzApp");
   if (!root) return;
@@ -27,7 +32,10 @@
   function $(id) { return document.getElementById(id); }
   var elLoading = $("pzLoading"), elSignin = $("pzSignin"), elMain = $("pzMain"), elMsg = $("pzMsg"), elBtn = $("pzGoogleBtn");
 
-  var state = { sess: null, month: "", today: "", cache: {}, opener: null, dlgDate: "", formOpen: false, rid: "" };
+  var state = { sess: null, month: "", today: "", cache: {}, opener: null, dlgDate: "", formOpen: false, rid: "", calReady: false };
+  var Hub = window.OLAHub = window.OLAHub || {};
+  Hub.mods = Hub.mods || {};
+  var baseTitle = document.title, activeId = "", booksStarted = false;
   var gisLoaded = false, gisReady = false;
 
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -93,15 +101,39 @@
   }
 
   // ── session ───────────────────────────────────────────────────
-  function saveSession(s) { try { sessionStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private mode: stays in memory */ } }
+  function saveSession(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private mode: stays in memory */ } }
   function loadSession() {
+    try { sessionStorage.removeItem(OLD_KEY); } catch (e) { /* ignore */ }
     try {
-      var s = JSON.parse(sessionStorage.getItem(KEY) || "null");
+      var s = JSON.parse(localStorage.getItem(KEY) || "null");
       if (s && s.session && s.expires > Date.now()) return s;
+      if (s) localStorage.removeItem(KEY);
     } catch (e) { /* ignore */ }
     return null;
   }
-  function dropSession() { state.sess = null; state.cache = {}; try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ } }
+  function dropSession() {
+    state.sess = null; state.cache = {}; state.calReady = false; activeId = "";
+    try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+  }
+  function resetModules(kind) {
+    Object.keys(Hub.mods).forEach(function (k) { try { if (Hub.mods[k].reset) Hub.mods[k].reset(kind); } catch (e) { /* ignore */ } });
+    document.title = baseTitle;
+  }
+
+  // For the section modules: a call that carries the session. If the session has ended, the sign-in screen is shown.
+  Hub.call = function (body) {
+    function fail(code, message) { var e = new Error(message || "Request failed"); e.code = code; return e; }
+    if (!state.sess) return Promise.reject(fail("session", "Please sign in again."));
+    var b = {};
+    Object.keys(body || {}).forEach(function (k) { b[k] = body[k]; });
+    b.session = state.sess.session;
+    return api(b).then(function (r) {
+      if (r && r.ok) return r;
+      var code = (r && r.code) || "error";
+      if (code === "session" || code === "not_listed") { sessionEnded(r.message); if (code === "not_listed") say(r.message, "warn", true); }
+      throw fail(code, r && r.message);
+    });
+  };
 
   // ── screens ───────────────────────────────────────────────────
   function showScreen(which) {
@@ -165,7 +197,7 @@
     showScreen("loading");
     api({ action: "signin", idToken: resp.credential }).then(function (r) {
       if (r && r.ok) {
-        state.sess = { session: r.session, expires: r.expires, family: r.family, today: r.today, limits: r.limits || {}, kinds: r.kinds || {}, maxDaysAhead: r.maxDaysAhead || 400 };
+        state.sess = { session: r.session, expires: r.expires, family: r.family, today: r.today, limits: r.limits || {}, kinds: r.kinds || {}, maxDaysAhead: r.maxDaysAhead || 400, sections: r.sections || [] };
         saveSession(state.sess);
         enterMain();
         return;
@@ -179,6 +211,8 @@
 
   function signOut() {
     dropSession();
+    resetModules("signout");
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ }
     try { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); } catch (e) { /* ignore */ }
     closeDialog(true);
     startSignin("You have signed out.", "info");
@@ -192,11 +226,83 @@
     showScreen("main");
     var p = parts(todayStr());
     state.month = monthKey(p.y, p.m);
-    loadMonth(state.month, false);
+    state.calReady = false;
+    renderSections();
+    route();
   }
 
+  // ── sections: tabs, landing cards, and the page address ───────
+  function sections() {
+    var out = [];
+    ((state.sess && state.sess.sections) || []).forEach(function (x) {
+      if (x && /^[a-z]{2,20}$/.test(String(x.id)) && $("pzPanel-" + x.id)) out.push({ id: x.id, label: String(x.label || x.id), desc: String(x.desc || "") });
+    });
+    // an older script that sends no sections: just the calendar
+    return out.length ? out : [{ id: "calendar", label: "Calendar", desc: "" }];
+  }
+  function parseHash() {
+    var h = String(location.hash || "").replace(/^#/, ""), i = h.indexOf("/");
+    return i < 0 ? { id: h, sub: "" } : { id: h.slice(0, i), sub: h.slice(i + 1) };
+  }
+  function renderSections() {
+    var list = sections(), tabs = $("pzTabs"), cards = $("pzCards");
+    clear(tabs); clear(cards);
+    var panels = root.querySelectorAll(".pz-panel");
+    for (var i = 0; i < panels.length; i++) panels[i].hidden = true;
+    if (list.length > 1) {
+      var home = el("a", "pz-tab", "Home"); home.href = "#home"; home.setAttribute("data-sec", "home"); tabs.appendChild(home);
+      list.forEach(function (x) {
+        var t = el("a", "pz-tab", x.label); t.href = "#" + x.id; t.setAttribute("data-sec", x.id); tabs.appendChild(t);
+        var c = el("a", "sub-card"); c.href = "#" + x.id;
+        c.appendChild(el("h3", null, x.label));
+        if (x.desc) c.appendChild(el("p", null, x.desc));
+        c.appendChild(el("span", "sub-card-go", "Open \u2192"));
+        cards.appendChild(c);
+      });
+    }
+    list.forEach(function (x) { var pn = $("pzPanel-" + x.id); if (pn) pn.setAttribute("aria-label", x.label); });
+  }
+  function applyView(id, many) {
+    show($("pzHub"), id === "home");
+    show($("pzTabs"), many && id !== "home");
+    var panels = root.querySelectorAll(".pz-panel");
+    for (var i = 0; i < panels.length; i++) panels[i].hidden = panels[i].id !== "pzPanel-" + id;
+    var tabs = $("pzTabs").querySelectorAll(".pz-tab");
+    for (var j = 0; j < tabs.length; j++) {
+      if (tabs[j].getAttribute("data-sec") === id) tabs[j].setAttribute("aria-current", "page"); else tabs[j].removeAttribute("aria-current");
+    }
+  }
+  function leaveActive() {
+    if (!activeId) return;
+    if (activeId === "calendar") closeDialog(true);
+    var m = Hub.mods[activeId];
+    if (m && m.leave) { try { m.leave(); } catch (e) { /* ignore */ } }
+  }
+  function route() {
+    if (!state.sess) return;
+    var list = sections(), h = parseHash(), id = h.id;
+    var ids = list.map(function (x) { return x.id; });
+    if (list.length === 1) id = list[0].id;
+    else if (ids.indexOf(id) < 0) id = "home";
+    var changed = id !== activeId;
+    if (changed) { leaveActive(); window.scrollTo(0, 0); }
+    activeId = id;
+    applyView(id, list.length > 1);
+    if (id === "home") { document.title = baseTitle; return; }
+    if (id === "calendar") { if (!state.calReady) { state.calReady = true; loadMonth(state.month, false); } }
+    else if (id === "books") {
+      if (!booksStarted) {
+        booksStarted = true;
+        if (typeof initPrayerBooks === "function") { try { initPrayerBooks("pzBooksRoot"); } catch (e) { /* ignore */ } }
+      }
+    } else if (Hub.mods[id] && Hub.mods[id].show) Hub.mods[id].show(h.sub);
+  }
+  window.addEventListener("hashchange", route);
+
   function sessionEnded(msg) {
+    leaveActive();
     dropSession();
+    resetModules("expired");
     closeDialog(true);
     startSignin(msg || "Your session has ended. Please sign in again.", "info");
   }
@@ -222,6 +328,7 @@
       }
       if (r && (r.code === "session" || r.code === "not_listed")) { sessionEnded(r.message); if (r.code === "not_listed") say(r.message, "warn", true); return; }
       $("pzStatus").textContent = (r && r.message) || "Could not load the calendar.";
+      if (state.month === month) state.calReady = false;
     });
   }
 
@@ -522,6 +629,10 @@
   // ── start ─────────────────────────────────────────────────────
   if (!API || !CLIENT_ID) { notReady(); return; }
   var saved = loadSession();
-  if (saved) { state.sess = saved; enterMain(); }
-  else startSignin("", "");
+  function start() {
+    // wait until every script on the page has run: the section scripts (songs.js) register themselves after this one
+    if (saved) { state.sess = saved; enterMain(); }
+    else startSignin("", "");
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();

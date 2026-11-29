@@ -153,6 +153,7 @@ document.addEventListener("DOMContentLoaded", function () {
   initPosters();
   initPrayerBooks();
   initWhatsAppModal();
+  initVisitCounter();
 });
 
 /* ─────────────────────────────────────────────────────
@@ -871,14 +872,15 @@ function initPosters() {
 }
 
 /* ─────────────────────────────────────────────────────
-   PRAYER BOOKS page (prayer-books.html)
+   PRAYER BOOKS (the "Prayer Books" section of parishioners.html; prayer-books.html only redirects there)
    Reads the book list straight from the Drive "Prayer Books" folder through
    the Media API (Code.gs, ?action=books). Each sub-folder = one section;
    each file = one book (file name = title, Drive "Description" = blurb,
    first page of a PDF = cover). Nothing to edit on the website itself.
    ───────────────────────────────────────────────────── */
-function initPrayerBooks() {
-  var root = document.getElementById("booksRoot");
+function initPrayerBooks(rootId) {
+  // rootId: the box to fill. The Parishioners page passes its own box and calls this when the section is opened.
+  var root = document.getElementById(rootId || "booksRoot");
   if (!root || !CONFIG.mediaApiUrl) return;
 
   var CACHE_KEY = "ola_books_v1";
@@ -942,7 +944,7 @@ function initPrayerBooks() {
     var chips = allSections.length > 1
       ? '<nav class="books-jump" aria-label="Jump to a section">' + allSections.map(function (s) {
           var t = sectionTitle(s.title);
-          return '<a href="#' + slug(t) + '">' + escapeHtml(t) + '</a>';
+          return '<a href="#' + slug(t) + '" data-jump="' + slug(t) + '">' + escapeHtml(t) + '</a>';
         }).join("") + '</nav>' : "";
     var search = total > 8
       ? '<div class="books-search"><label class="visually-hidden" for="booksFilter">Search prayer books</label>' +
@@ -956,7 +958,17 @@ function initPrayerBooks() {
       '</section>';
     }).join("") + '<p class="books-empty" hidden>No prayer books match your search.</p>';
 
-    var input = document.getElementById("booksFilter");
+    // jump chips scroll to the section without changing the page address (the Parishioners page uses the address for its sections)
+    root.querySelectorAll(".books-jump a").forEach(function (a) {
+      a.addEventListener("click", function (ev) {
+        var t = document.getElementById(a.getAttribute("data-jump"));
+        if (!t) return;
+        ev.preventDefault();
+        t.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    var input = root.querySelector("#booksFilter");
     if (input) input.addEventListener("input", function () {
       var q = input.value.trim().toLowerCase(), shown = 0;
       root.querySelectorAll(".books-section").forEach(function (sec) {
@@ -2673,4 +2685,93 @@ function expandBookNames(ref) {
       return full ? pre + full + " " : all;
     }
   );
+}
+
+/* ─────────────────────────────────────────────────────
+   Anonymous visit counter
+   Sends ONE small request per page opened (to the same Apps Script as the quiz counters) so the parish can see
+   roughly how many people use the website and on what kind of device. It sends only fixed categories:
+   page, phone/tablet/computer, system, browser, language, time zone name, where the visitor came from, and
+   whether this browser is new here. No cookie, no id, no IP address, no user-agent text and no time of day is
+   stored, and nothing is sent on the Parishioners page. Skipped when the browser says Do Not Track / Global
+   Privacy Control, for automated browsers, and on this device after opening any page with #nostats
+   (e.g. index.html#nostats; #countme switches counting back on).
+   ───────────────────────────────────────────────────── */
+function initVisitCounter() {
+  try {
+    var OFF_KEY = "ola_quiz_nostats_v1";      // shared with the quiz page: one switch for all counting on this device
+    var SEEN_KEY = "ola_site_seen_v1";        // "this browser has opened the site before" (a flag, not an id)
+    var LAST_KEY = "ola_site_last_v1";        // page + time of the last count in this tab, so a reload is not counted twice
+    var api = (typeof CONFIG !== "undefined" && CONFIG.quizApiUrl) ? String(CONFIG.quizApiUrl) : "";
+    function rd(st, k) { try { return window[st].getItem(k); } catch (e) { return null; } }
+    function wr(st, k, v) { try { window[st].setItem(k, v); } catch (e) {} }
+
+    if (location.hash === "#nostats") wr("localStorage", OFF_KEY, "1");
+    else if (location.hash === "#countme") { try { localStorage.removeItem(OFF_KEY); } catch (e) {} }
+
+    var host = location.hostname;
+    if (!api || !/^https?:$/.test(location.protocol)) return;
+    if (host === "localhost" || host === "127.0.0.1" || host === "[::1]" || /\.localhost$/.test(host)) return;
+    if (rd("localStorage", OFF_KEY)) return;
+    if (navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.msDoNotTrack === "1" || navigator.globalPrivacyControl === true) return;
+    var ua = String(navigator.userAgent || "");
+    if (navigator.webdriver || /bot|crawl|spider|slurp|headless|lighthouse|pingdom|uptime|monitor|facebookexternalhit|preview|prerender/i.test(ua)) return;
+
+    // which page (a fixed name; the server accepts only its own list)
+    var file = (location.pathname.split("/").pop() || "").replace(/\.html?$/i, "").toLowerCase();
+    var page = (!file || file === "index") ? "home" : file === "about-syro-malabar-church" ? "about-syro-malabar" : file;
+    if (page === "parishioners") return;          // the members' page is never counted
+
+    var touch = (navigator.maxTouchPoints || 0) > 1;
+    var ipadOS = /Macintosh/.test(ua) && touch;
+    var device = (/iPad|Tablet|PlayBook|Silk/i.test(ua) || ipadOS || (/Android/.test(ua) && !/Mobile/.test(ua))) ? "t"
+               : (/Mobi|iPhone|iPod|Android/i.test(ua) ? "p" : "d");
+    var os = (/iPhone|iPad|iPod/.test(ua) || ipadOS) ? "ios" : /Android/.test(ua) ? "android" : /Windows/.test(ua) ? "windows"
+           : /Macintosh|Mac OS X/.test(ua) ? "mac" : /Linux|X11|CrOS/.test(ua) ? "linux" : "other";
+    var br = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Messenger|Snapchat|MicroMessenger|Line\/|; wv\)/.test(ua) ? "inapp"
+           : /Edg(e|A|iOS)?\//.test(ua) ? "edge" : /SamsungBrowser/.test(ua) ? "samsung" : /Firefox|FxiOS/.test(ua) ? "firefox"
+           : /Chrome|CriOS/.test(ua) ? "chrome" : /Safari/.test(ua) ? "safari" : "other";
+    var lang = String(navigator.language || "").slice(0, 2).toLowerCase();
+
+    var ref = "direct";
+    if (document.referrer) {
+      var rh = "";
+      try { rh = new URL(document.referrer).hostname.toLowerCase(); } catch (e) {}
+      if (rh) {
+        ref = rh === host ? "internal"
+            : /(^|\.)(whatsapp\.com|wa\.me)$/.test(rh) ? "whatsapp"
+            : /(^|\.)(facebook\.com|fb\.com|fb\.me|messenger\.com)$/.test(rh) ? "facebook"
+            : /(^|\.)instagram\.com$/.test(rh) ? "instagram"
+            : /(^|\.)(youtube\.com|youtu\.be)$/.test(rh) ? "youtube"
+            : /(^|\.)google\.[a-z.]+$/.test(rh) ? "google"
+            : /(^|\.)bing\.com$/.test(rh) ? "bing"
+            : /(^|\.)yahoo\.com$/.test(rh) ? "yahoo"
+            : /(^|\.)duckduckgo\.com$/.test(rh) ? "duckduckgo" : "other";
+      }
+    }
+    var tz = "";
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+
+    // the same page opened again in this tab within 30 minutes (a reload) is not counted again
+    var last = String(rd("sessionStorage", LAST_KEY) || "").split("|");
+    if (last[0] === page && Date.now() - Number(last[1] || 0) < 30 * 60 * 1000) return;
+
+    function send() {
+      try {
+        var url = api + "?action=hit&pg=" + encodeURIComponent(page) + "&d=" + device + "&os=" + os + "&b=" + br +
+                  "&l=" + encodeURIComponent(lang) + "&r=" + ref + "&tz=" + encodeURIComponent(tz);
+        if (!rd("localStorage", SEEN_KEY)) {
+          wr("localStorage", SEEN_KEY, "1");
+          if (rd("localStorage", SEEN_KEY)) url += "&f=1";      // only when the flag could be saved (private windows are not "new" every time)
+        }
+        wr("sessionStorage", LAST_KEY, page + "|" + Date.now());
+        if (window.fetch) {
+          var p = fetch(url, { mode: "no-cors", credentials: "omit", referrerPolicy: "no-referrer", keepalive: true, cache: "no-store" });
+          if (p && p.catch) p.catch(function () {});
+        } else { (new Image()).src = url; }
+      } catch (e) {}
+    }
+    if (document.readyState === "complete") setTimeout(send, 1200);
+    else window.addEventListener("load", function () { setTimeout(send, 1200); });
+  } catch (e) { /* counting must never get in the way of the page */ }
 }

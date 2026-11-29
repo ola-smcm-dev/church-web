@@ -4396,3 +4396,13 @@ body.pz-lock { overflow: hidden; }
 .pz-legal-links { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 .footer-legal a { color: rgba(248,244,237,.8); text-decoration: underline; }
 .footer-legal a:hover, .footer-legal a:focus-visible { color: var(--gold-light); }
+
+/* Parishioners sections: tab strip, panels and the landing cards (js/parishioners.js) */
+.pz-tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1rem; padding: 0 0 .75rem; border-bottom: 1px solid var(--border); }
+.pz-tab { display: inline-flex; align-items: center; min-height: 44px; padding: .45rem 1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--white); color: var(--navy); font-weight: 700; font-size: .92rem; text-decoration: none; }
+.pz-tab:hover { border-color: var(--gold); }
+.pz-tab[aria-current="page"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
+.pz-tab:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.pz-panel { margin: 0; }
+.pz-panel .sg-wrap { margin: 0 auto; }
+.pz-section .sub-cards { max-width: none; }

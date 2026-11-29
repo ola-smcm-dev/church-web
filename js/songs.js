@@ -1,20 +1,30 @@
 /* =====================================================
-   SONGS (songs.html) — A–Z index, search, Malayalam / Manglish lyrics
-   =====================================================
-   Data (built by tools/build_songs.py into the songs/ folder, plain static files):
-     songs/index.json    { v, songs:[[id, title, chunk], ...] }   sorted by title
-     songs/search.json   { mg:[...], ml:[...] }  first 4 lines of every song (same order as index.json) — loaded on first search
-     songs/c/NNN.json    { "<id>": [malayalamBlocks, manglishBlocks] }, block = [role, [lines]] — loaded when a song is opened
-   Everything typed or loaded is written with textContent / text nodes (no HTML is ever built from the data).
-   Page address states:   songs.html            browse / search
-                          songs.html#letter=A   songs starting with A
-                          songs.html#song=123   one song (shareable link)
+   SONGS — part of the Parishioners page (parishioners.html, section "songs")
+   A–Z index, search, Malayalam / Manglish lyrics.
+
+   The song text is NOT on the public website. After sign-in the Parishioners API hands out these files from a private
+   Drive folder, one request each (action "songdata"):
+     index       { v, sp, songs:[[id, title, chunk], ...] }   sorted by title
+     search-K    { mg:[...], ml:[...] }  first 4 lines of each song, 1,500 songs per file (K = 0 .. sp-1), same order as index
+     c-NNN       { "<id>": [malayalamBlocks, manglishBlocks] }, block = [role, [lines]] — loaded when a song is opened
+   Files are kept on THIS device (IndexedDB) for a day so the next visit is quick; they are removed when the person
+   presses Sign out. Everything typed or loaded is written with textContent / text nodes (no HTML is built from data).
+
+   The Parishioners page (js/parishioners.js) owns the sign-in and the address. It calls  OLAHub.mods.songs.show(sub)
+   whenever the address is  #songs  or  #songs/<sub>:
+        #songs                browse / search
+        #songs/letter=A       songs starting with A
+        #songs/song=123       one song (shareable link; the person must sign in first)
    Remembered on this device only: language (ola_songs_lang_v1) and text size (ola_songs_size_v1).
    ===================================================== */
 (function () {
   "use strict";
 
-  var DIR = "songs/";
+  var Hub = window.OLAHub = window.OLAHub || {};
+  Hub.mods = Hub.mods || {};
+  var BASE = "#songs";         // the address of this section
+  var CACHE_HOURS = 24;        // how long the files are kept on the device
+  var CACHE_CHUNKS = 30;       // how many opened-song files are kept
   var PAGE = 60;            // list rows shown at a time
   var MAX_RESULTS = 400;    // search results kept (shown PAGE at a time)
 
@@ -25,9 +35,10 @@
       elSmaller = $("sgSmaller"), elBigger = $("sgBigger"), elBack = $("sgBack"), elSongMsg = $("sgSongMsg");
   if (!elQ || !elList || !elSong) return;
 
+  var booted = false, curSub = "";
   var songs = [];           // [id, title, chunk]
   var byId = {};            // id -> position in songs
-  var ver = "";
+  var ver = "", sp = 1;     // index version; number of search files
   var letters = {};         // "A" -> [positions]
   var searchData = null;    // { mg:[normalised...], ml:[normalised...], rawMg:[], rawMl:[] }
   var searchLoading = null;
@@ -54,12 +65,62 @@
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
   function say(msg) { elStatus.textContent = msg || ""; }
   function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
-  function getJSON(url) {
-    return fetch(url).then(function (r) {
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
+
+  /* ── the files come from the Parishioners API; a copy is kept on this device ── */
+  var dbp = null;
+  function db() {
+    if (!dbp) dbp = new Promise(function (resolve) {
+      try {
+        var rq = indexedDB.open("ola_songs_v1", 1);
+        rq.onupgradeneeded = function () { rq.result.createObjectStore("f"); };
+        rq.onsuccess = function () { resolve(rq.result); };
+        rq.onerror = rq.onblocked = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+    return dbp;
+  }
+  function idbDo(mode, fn) {          // never rejects: on any problem the answer is null
+    return db().then(function (d) {
+      if (!d) return null;
+      return new Promise(function (resolve) {
+        try {
+          var tx = d.transaction("f", mode), st = tx.objectStore("f"), out = fn(st);
+          tx.oncomplete = function () { resolve(out && out.result !== undefined ? out.result : null); };
+          tx.onerror = tx.onabort = function () { resolve(null); };
+        } catch (e) { resolve(null); }
+      });
     });
   }
+  function cacheGet(k) { return idbDo("readonly", function (st) { return st.get(k); }); }
+  function cachePut(k, iv, v) {
+    return idbDo("readwrite", function (st) { return st.put({ t: Date.now(), iv: iv, v: v }, k); }).then(function () {
+      if (k.indexOf("c-") !== 0) return null;
+      return idbDo("readonly", function (st) { return st.getAllKeys ? st.getAllKeys() : { result: [] }; }).then(function (keys) {
+        var chunks = (keys || []).filter(function (x) { return String(x).indexOf("c-") === 0; });
+        if (chunks.length <= CACHE_CHUNKS) return null;
+        return Promise.all(chunks.map(function (c) { return cacheGet(c).then(function (e) { return { k: c, t: e ? e.t : 0 }; }); })).then(function (all) {
+          all.sort(function (a, b) { return a.t - b.t; });
+          var drop = all.slice(0, all.length - CACHE_CHUNKS);
+          return idbDo("readwrite", function (st) { drop.forEach(function (d) { st.delete(d.k); }); return { result: 1 }; });
+        });
+      });
+    });
+  }
+  function cacheClear() { return idbDo("readwrite", function (st) { return st.clear(); }); }
+
+  // One file: from this device if it is fresh and belongs to the current list, else from the API
+  function getData(f) {
+    return cacheGet(f).then(function (hit) {
+      var fresh = hit && hit.v && (Date.now() - hit.t) < CACHE_HOURS * 3600000 && (f === "index" || hit.iv === ver);
+      if (fresh) return hit.v;
+      return Hub.call({ action: "songdata", f: f }).then(function (r) {
+        var data = r.data;
+        cachePut(f, f === "index" ? (data && data.v) || "" : ver, data);
+        return data;
+      });
+    });
+  }
+  function failText(e, dflt) { return e && e.code === "busy" && e.message ? e.message : dflt; }
 
   /* ── text normalisation for searching ──
      Manglish is spelt in many ways (Kaanum / Kanum, Yeshu / Yesu, Dhaivam / Daivam): both the typed words and the
@@ -81,10 +142,13 @@
 
   /* ── boot ── */
   function boot() {
+    booted = true;
     say("Loading songs…");
-    getJSON(DIR + "index.json").then(function (d) {
-      songs = d.songs || [];
-      ver = d.v || "";
+    getData("index").then(function (d) {
+      songs = (d && d.songs) || [];
+      ver = (d && d.v) || "";
+      sp = Math.max(1, parseInt(d && d.sp, 10) || 1);
+      byId = {}; letters = {};
       songs.forEach(function (s, i) {
         byId[s[0]] = i;
         var c = s[1].charAt(0).toUpperCase();
@@ -95,9 +159,11 @@
       say("");
       $("sgTotal").textContent = fmt(songs.length) + " songs";
       route();
-    }).catch(function () {
+    }).catch(function (e) {
+      booted = false;
+      if (e && (e.code === "session" || e.code === "not_listed")) return;   // the page is already asking to sign in again
       clear(elStatus);
-      elStatus.appendChild(document.createTextNode("Could not load the songs. Please check your connection and "));
+      elStatus.appendChild(document.createTextNode(failText(e, "Could not load the songs. Please check your connection and") + " "));
       var b = el("button", "sg-link-btn", "try again");
       b.type = "button";
       b.addEventListener("click", boot);
@@ -112,7 +178,7 @@
     var keys = Object.keys(letters).sort();
     keys.forEach(function (k) {
       var a = el("a", "sg-az-btn");
-      a.href = "#letter=" + encodeURIComponent(k);
+      a.href = BASE + "/letter=" + encodeURIComponent(k);
       a.setAttribute("data-letter", k);
       a.appendChild(el("span", "sg-az-l", k));
       a.appendChild(el("span", "sg-az-n", fmt(letters[k].length)));
@@ -147,7 +213,7 @@
       var r = shown[i], s = songs[r.pos];
       var li = el("li", "sg-row");
       var a = el("a", "sg-item");
-      a.href = "#song=" + s[0];
+      a.href = BASE + "/song=" + s[0];
       a.appendChild(el("span", "sg-it", s[1]));
       if (r.snip) {
         var sn = el("span", "sg-snip", r.snip);
@@ -177,13 +243,17 @@
   function loadSearch() {
     if (searchData) return Promise.resolve(searchData);
     if (searchLoading) return searchLoading;
-    searchLoading = getJSON(DIR + "search.json" + (ver ? "?v=" + ver : "")).then(function (d) {
+    var jobs = [];
+    for (var k = 0; k < sp; k++) jobs.push(getData("search-" + k));
+    searchLoading = Promise.all(jobs).then(function (parts) {
+      var rawMg = [], rawMl = [];
+      parts.forEach(function (p) { rawMg = rawMg.concat((p && p.mg) || []); rawMl = rawMl.concat((p && p.ml) || []); });
       var n = songs.length;
-      var sd = { mg: new Array(n), ml: new Array(n), rawMg: d.mg, rawMl: d.ml, title: new Array(n) };
+      var sd = { mg: new Array(n), ml: new Array(n), rawMg: rawMg, rawMl: rawMl, title: new Array(n) };
       for (var i = 0; i < n; i++) {
         sd.title[i] = normMG(songs[i][1]);
-        sd.mg[i] = normMG(d.mg[i] || "");
-        sd.ml[i] = normML(d.ml[i] || "");
+        sd.mg[i] = normMG(rawMg[i] || "");
+        sd.ml[i] = normML(rawMl[i] || "");
       }
       searchData = sd;
       return sd;
@@ -243,9 +313,10 @@
                       (total > MAX_RESULTS ? " (showing the first " + MAX_RESULTS + ")" : "")
                     : "No results for “" + q.trim() + "”", res);
       say("");   // the list heading (a live region) announces the result count
-    }).catch(function () {
+    }).catch(function (e) {
       if (seq !== searchSeq) return;
-      say("Could not load the search list. Please check your connection and try again.");
+      if (e && (e.code === "session" || e.code === "not_listed")) return;
+      say(failText(e, "Could not load the search list. Please check your connection and try again."));
     });
   }
   function clearSearch() {
@@ -255,7 +326,7 @@
     clear(elList); elMore.hidden = true; shown = []; shownCount = 0;
     curLetter = ""; markLetter("");
     say("");
-    if (location.hash) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
+    if (curSub) { curSub = ""; try { history.replaceState(null, "", location.pathname + location.search + BASE); } catch (e) {} }
   }
   var timer = 0;
   elQ.addEventListener("input", function () {
@@ -270,8 +341,7 @@
   /* ── one song ── */
   function chunk(n) {
     if (!chunkCache[n]) {
-      var name = ("00" + n).slice(-3);
-      chunkCache[n] = getJSON(DIR + "c/" + name + ".json" + (ver ? "?v=" + ver : "")).catch(function (e) { delete chunkCache[n]; throw e; });
+      chunkCache[n] = getData("c-" + ("00" + n).slice(-3)).catch(function (e) { delete chunkCache[n]; throw e; });
     }
     return chunkCache[n];
   }
@@ -329,15 +399,16 @@
     elLyrics.appendChild(el("p", "sg-msg", "Loading…"));
     window.scrollTo(0, 0);
     chunk(s[2]).then(function (obj) {
-      if (location.hash !== "#song=" + id) return;
+      if (curSub !== "song=" + id) return;
       var rec = obj[String(id)];
       curSong = { id: id, title: s[1], ml: rec ? rec[0] : [], mg: rec ? rec[1] : [] };
       renderLyrics();
       try { elTitle.focus({ preventScroll: true }); } catch (e) {}
-    }).catch(function () {
-      if (location.hash !== "#song=" + id) return;
+    }).catch(function (e) {
+      if (curSub !== "song=" + id) return;
+      if (e && (e.code === "session" || e.code === "not_listed")) return;
       clear(elLyrics);
-      var p = el("p", "sg-msg", "Could not load this song. ");
+      var p = el("p", "sg-msg", failText(e, "Could not load this song.") + " ");
       var b = el("button", "sg-link-btn", "Try again");
       b.type = "button";
       b.addEventListener("click", function () { openSong(id); });
@@ -354,7 +425,8 @@
   elBack.addEventListener("click", function (e) {
     e.preventDefault();
     if (inPage) { history.back(); return; }
-    try { history.replaceState(null, "", location.pathname + location.search); } catch (err) { location.hash = ""; }
+    curSub = "";
+    try { history.replaceState(null, "", location.pathname + location.search + BASE); } catch (err) { location.hash = BASE; }
     route();
   });
 
@@ -368,7 +440,7 @@
   var firstRoute = true;
   function route() {
     if (!songs.length) return;
-    var h = location.hash.replace(/^#/, ""), m;
+    var h = curSub, m;
     if ((m = /^song=(\d+)$/.exec(h))) {
       if (elSong.hidden) { savedScroll = window.pageYOffset || 0; if (!elBrowse.hidden && !firstRoute) inPage = true; }
       firstRoute = false;
@@ -381,12 +453,27 @@
       var k = decodeURIComponent(m[1]).toUpperCase();
       if (letters[k] && k !== curLetter) showLetter(k);
       else if (letters[k]) markLetter(k);
-    } else if (!h && curLetter) {
-      // address cleared (e.g. Back): keep whatever list is showing
     }
   }
-  window.addEventListener("hashchange", route);
+
+  /* ── called by the Parishioners page ── */
+  var baseTitle = "";
+  function show(sub) {
+    if (!baseTitle) baseTitle = document.title;
+    curSub = sub || "";
+    if (!booted) { boot(); return; }
+    route();
+  }
+  function leave() { if (baseTitle) document.title = baseTitle; }
+  function reset(kind) {            // sign-out or an ended session: forget everything held in memory
+    booted = false; curSub = ""; firstRoute = true; inPage = false;
+    songs = []; byId = {}; letters = {}; searchData = null; searchLoading = null; chunkCache = {}; shown = []; shownCount = 0;
+    curLetter = ""; curSong = null; ver = ""; sp = 1;
+    clear(elAZ); clear(elList); clear(elLyrics); elListHead.textContent = ""; elMore.hidden = true; elQ.value = ""; elClear.hidden = true;
+    elSong.hidden = true; elBrowse.hidden = false; say("");
+    if (kind === "signout") cacheClear();
+  }
+  Hub.mods.songs = { show: show, leave: leave, reset: reset };
 
   renderLyrics();
-  boot();
 })();
