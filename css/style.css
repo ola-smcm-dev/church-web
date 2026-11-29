@@ -4385,7 +4385,7 @@ body.pz-lock { overflow: hidden; }
 
 /* ── Privacy Policy / Terms of Use pages + footer legal links — added 2026-11-28 ── */
 .pz-legal-section { padding-top: 1.6rem; padding-bottom: 3.5rem; }
-.pz-legal { max-width: 760px; }
+.pz-legal { max-width: 760px; overflow-wrap: anywhere; }
 .pz-legal p, .pz-legal li { line-height: 1.65; }
 .pz-legal p { margin: 0 0 .9rem; }
 .pz-legal h2 { font-family: var(--font-heading); color: var(--navy); font-size: 1.2rem; margin: 1.7rem 0 .5rem; }

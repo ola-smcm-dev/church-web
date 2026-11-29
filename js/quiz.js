@@ -8,6 +8,10 @@
      3. ?action=check&ids=A,B,C       → ONE call on submit: the correct answers, references and explanations
    Everything the child sees is written with textContent (nothing from the sheet is ever run as HTML).
    Nothing about the child is stored; only "best score on this device" is kept in this browser.
+   The page also sends ONE tiny anonymous count when a quiz starts and when it is submitted (?action=ping: which
+   quiz / chapter / length, and "first quiz ever on this device"). No name, id, IP address or cookie is involved;
+   the parish only learns how many quizzes are being taken. Opening quiz.html#nostats once switches counting off
+   on that device (for teachers / testers); quiz.html#countme switches it back on.
    Needs CONFIG.quizApiUrl (js/main.js).
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
@@ -19,6 +23,8 @@
   var API = (typeof CONFIG !== "undefined" && CONFIG.quizApiUrl) ? String(CONFIG.quizApiUrl) : "";
   var LIST_CACHE = "ola_quiz_list_v1";
   var BEST_KEY = "ola_quiz_best_v1";
+  var SEEN_KEY = "ola_quiz_seen_v1";        // "this browser has taken a quiz here before" (a flag, not an id)
+  var NOSTATS_KEY = "ola_quiz_nostats_v1";  // set by quiz.html#nostats: this device is not counted
   var LENGTHS = [10, 20];
 
   var elStatus = document.getElementById("qzStatus");
@@ -79,6 +85,23 @@
   }
   function readLS(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function writeLS(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  /* ───────── anonymous counting (fire and forget: it can never get in the child's way) ───────── */
+  function ping(ev) {
+    try {
+      if (!API || !run || readLS(NOSTATS_KEY)) return;
+      var url = API + "?action=ping&e=" + ev + "&q=" + encodeURIComponent(run.quizName) + "&p=" + encodeURIComponent(run.partName || "") +
+                "&n=" + run.n;
+      if (ev === "start" && !readLS(SEEN_KEY)) { url += "&f=1"; writeLS(SEEN_KEY, "1"); }
+      var p = fetch(url, { keepalive: true });
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
+  function stats_hash() {
+    try {
+      if (location.hash === "#nostats") writeLS(NOSTATS_KEY, "1");
+      else if (location.hash === "#countme") { try { localStorage.removeItem(NOSTATS_KEY); } catch (e) {} }
+    } catch (e) {}
+  }
   function findQuiz(name) {
     for (var i = 0; i < quizzes.length; i++) if (quizzes[i].name === name) return quizzes[i];
     return null;
@@ -137,7 +160,7 @@
     var h = el("h3", "qz-sr", "Choose your quiz");
     h.setAttribute("data-focus", "1");
     elSetup.appendChild(h);
-    elSetup.appendChild(el("p", "qz-intro", "Pick a quiz and a chapter, then answer one question at a time. Nothing about you is saved."));
+    elSetup.appendChild(el("p", "qz-intro", "Pick a quiz and a chapter, then answer one question at a time. Nothing about you is saved; we only count how many quizzes are taken."));
 
     // 1. quiz tabs
     var c1 = el("div", "qz-card");
@@ -220,7 +243,7 @@
     go.addEventListener("click", startQuiz);
     row.appendChild(go);
     elSetup.appendChild(row);
-    elSetup.appendChild(el("p", "qz-note qz-center", "Questions come in a different order every time. Nothing about you is saved, and no sign-in is needed."));
+    elSetup.appendChild(el("p", "qz-note qz-center", "Questions come in a different order every time. Nothing about you is saved, no sign-in is needed, and we only count how many quizzes are taken."));
 
     updatePoolNote(); updateBest(); updateStart();
   }
@@ -280,6 +303,7 @@
     var quiz = findQuiz(sel.quiz);
     run = { qs: qs, answers: {}, i: 0, quizName: sel.quiz, partName: sel.part, n: sel.n,
             partWord: (quiz && quiz.partWord) || "part", tag: tag, checking: false };
+    ping("start");
     renderPlay();
   }
 
@@ -405,6 +429,7 @@
     getJSON(API + "?action=check&ids=" + encodeURIComponent(ids)).then(function (d) {
       if (!d || !d.ok || !d.answers) throw new Error(d && d.error === "busy" ? "busy" : "bad data");
       run.checking = false;
+      ping("done");
       renderResult(d.answers);
     }).catch(function (e) {
       run.checking = false;
@@ -498,5 +523,6 @@
     focusHeading(elResult);
   }
 
+  stats_hash();
   boot();
 })();
