@@ -30,7 +30,7 @@
   if (!root) return;
 
   function $(id) { return document.getElementById(id); }
-  var elLoading = $("pzLoading"), elSignin = $("pzSignin"), elMain = $("pzMain"), elMsg = $("pzMsg"), elBtn = $("pzGoogleBtn");
+  var elLoading = $("pzLoading"), elSignin = $("pzSignin"), elAccess = $("pzAccess"), elMain = $("pzMain"), elMsg = $("pzMsg"), elBtn = $("pzGoogleBtn");
 
   var state = { sess: null, month: "", today: "", cache: {}, opener: null, dlgDate: "", formOpen: false, rid: "", calReady: false };
   var Hub = window.OLAHub = window.OLAHub || {};
@@ -139,6 +139,7 @@
   function showScreen(which) {
     show(elLoading, which === "loading");
     show(elSignin, which === "signin");
+    show(elAccess, which === "access");
     show(elMain, which === "main");
   }
   function say(text, kind, withHelp) {
@@ -203,11 +204,65 @@
         return;
       }
       var code = r && r.code;
+      if (code === "not_listed" && r.access === "waiting") { showAccessDone(r.email, "Your request is already waiting for approval", "You do not need to send it again. The parish admins will add you once they have checked your details; then sign in again with this same Google account (" + (r.email || "") + ").", false); return; }
+      if (code === "not_listed" && r.ticket) { showAccessForm(r.email, r.ticket); return; }
       startSignin((r && r.message) || "Sign-in did not work. Please try again.", code === "not_listed" || code === "account_mismatch" ? "warn" : "error");
-      if (code === "not_listed") say((r.message || "") + (r.email ? " (You signed in as " + r.email + ".)" : ""), "warn", true);
+      if (code === "not_listed") say((r.message || "") + (r.email ? " (You signed in as " + r.email + ".)" : "") + (r.access === "declined" ? " The parish has already looked at an earlier request from this account." : ""), "warn", true);
       if (code === "account_mismatch") say(r.message, "warn", true);
     });
   }
+
+  // ── "Ask for access": shown after a Google sign-in that is not on the parish list ───────────
+  var acc = { ticket: "", email: "", shownAt: 0, busy: false };
+  function showAccessForm(email, ticket) {
+    acc.ticket = ticket; acc.email = email || ""; acc.shownAt = Date.now(); acc.busy = false;
+    $("pzAccWho").textContent = "You signed in as " + acc.email + ". This email address is not on the parish list yet. If you belong to our parish family, tell us your family name and the parish admins will add you.";
+    show($("pzAccWho"), true);
+    $("pzAccFamily").value = ""; $("pzAccPhone").value = ""; $("pzAccWeb").value = "";
+    $("pzAccMsg").textContent = "";
+    var send = $("pzAccSend"); send.disabled = false; send.textContent = "Send request";
+    show($("pzAccForm"), true); show($("pzAccDone"), false);
+    $("pzAccess").querySelector(".pz-h").textContent = "Ask for access";
+    showScreen("access");
+    try { $("pzAccFamily").focus(); } catch (e) { /* ignore */ }
+  }
+  function showAccessDone(email, title, text, canSignIn) {
+    $("pzAccess").querySelector(".pz-h").textContent = "Ask for access";
+    show($("pzAccWho"), false);
+    show($("pzAccForm"), false); show($("pzAccDone"), true);
+    $("pzAccDoneT").textContent = title; $("pzAccDoneP").textContent = text;
+    $("pzAccDoneBtn").textContent = canSignIn ? "Sign in" : "Back to sign in";
+    showScreen("access");
+  }
+  function accessBack() { acc.ticket = ""; show($("pzAccWho"), true); startSignin("", ""); }
+  function sendAccess(ev) {
+    ev.preventDefault();
+    if (acc.busy) return;
+    var msg = $("pzAccMsg"), send = $("pzAccSend"), fam = $("pzAccFamily").value.replace(/\s+/g, " ").trim();
+    msg.textContent = "";
+    if (fam.length < 2) { msg.textContent = "Please type your family name (for example: Thomas Family)."; $("pzAccFamily").focus(); return; }
+    acc.busy = true; send.disabled = true; send.textContent = "Sending…";
+    var wait = Math.max(0, 4500 - (Date.now() - acc.shownAt));         // the server wants a few seconds between the refusal and the request
+    setTimeout(function () {
+      api({ action: "requestaccess", ticket: acc.ticket, family: fam, phone: $("pzAccPhone").value, hp: $("pzAccWeb").value }).then(function (r) {
+        acc.busy = false;
+        if (r && r.ok) {
+          if (r.state === "listed") showAccessDone(acc.email, "You are already on the list", r.message, true);
+          else if (r.state === "waiting") showAccessDone(acc.email, "Your request is already waiting for approval", r.message, false);
+          else showAccessDone(acc.email, "Request sent", r.message, false);
+          return;
+        }
+        var code = r && r.code;
+        if (code === "ticket") { startSignin((r && r.message) || "Please sign in again, then send your request.", "warn"); show($("pzAccWho"), true); return; }
+        if (code === "declined") { startSignin(r.message, "warn"); say(r.message, "warn", true); return; }
+        send.disabled = false; send.textContent = "Send request";
+        msg.textContent = (r && r.message) || "Your request could not be sent. Please try again.";
+      });
+    }, wait);
+  }
+  $("pzAccForm").addEventListener("submit", sendAccess);
+  $("pzAccBack").addEventListener("click", accessBack);
+  $("pzAccDoneBtn").addEventListener("click", accessBack);
 
   function signOut() {
     dropSession();

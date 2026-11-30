@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261129d">
+  <link rel="stylesheet" href="css/style.css?v=20261130a">
   <script src="js/seasonal.js?v=20261105"></script>
 </head>
 <body class="subpage">
@@ -120,8 +120,31 @@
           <div id="pzGoogleBtn" class="pz-gbtn"></div>
           <p id="pzMsg" class="pz-msg" role="alert" aria-live="assertive"></p>
           <p class="pz-fine">You stay signed in on this device for a few hours. On a shared phone or computer, please use Sign out when you finish.</p>
-          <p class="pz-fine">Not able to sign in? Ask the parish office to add your email address to the parish list. Each family can register up to two email addresses. We use your Google sign-in only to check your email address; we do not see your Google password.</p>
+          <p class="pz-fine">Not on the parish list yet? Sign in with your Google account and you will be able to send a request to the parish. Each family can register up to two email addresses. We use your Google sign-in only to check your email address; we do not see your Google password.</p>
           <p class="pz-fine">By signing in you agree to the <a href="terms.html">Terms of Use</a> and the <a href="privacy.html">Privacy Policy</a>.</p>
+        </div>
+
+        <div id="pzAccess" class="pz-card" hidden>
+          <h2 class="pz-h">Ask for access</h2>
+          <p id="pzAccWho"></p>
+          <form id="pzAccForm" class="pz-aform" novalidate>
+            <label class="pz-lab" for="pzAccFamily">Your family name</label>
+            <input class="pz-ain" id="pzAccFamily" type="text" maxlength="60" autocomplete="family-name" placeholder="For example: Kurian Family">
+            <label class="pz-lab" for="pzAccPhone">Phone (optional)</label>
+            <input class="pz-ain" id="pzAccPhone" type="tel" maxlength="25" autocomplete="tel" inputmode="tel">
+            <div class="pz-hp" aria-hidden="true"><label for="pzAccWeb">Leave this box empty</label><input id="pzAccWeb" type="text" tabindex="-1" autocomplete="off"></div>
+            <p class="pz-fine">Your family name, this email address and your phone number (if you give it) are sent to the parish admins, who will check that you belong to our parish family and add you to the list. See the <a href="privacy.html">Privacy Policy</a>.</p>
+            <p id="pzAccMsg" class="pz-amsg" role="alert"></p>
+            <div class="pz-aactions">
+              <button type="submit" class="pz-abtn pz-abtn--primary" id="pzAccSend">Send request</button>
+              <button type="button" class="pz-abtn" id="pzAccBack">Use a different Google account</button>
+            </div>
+          </form>
+          <div id="pzAccDone" hidden>
+            <p class="pz-adone-big" id="pzAccDoneT"></p>
+            <p id="pzAccDoneP"></p>
+            <button type="button" class="pz-abtn pz-abtn--primary" id="pzAccDoneBtn">Back to sign in</button>
+          </div>
         </div>
 
         <div id="pzMain" hidden>
@@ -275,7 +298,7 @@
 
   <a href="#main-content" class="back-to-top" id="backToTop" aria-label="Back to top">&#8679;</a>
   <script src="js/main.js?v=20261129v"></script>
-  <script src="js/parishioners.js?v=20261129b"></script>
+  <script src="js/parishioners.js?v=20261130a"></script>
   <script src="js/songs.js?v=20261129"></script>
 </body>
 </html>
