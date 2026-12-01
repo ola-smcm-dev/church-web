@@ -3801,21 +3801,12 @@ html:not(.season-on) .season-bar { display: none; }
 .season-msg { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 40px; }
 .season-ico { font-size: .95em; line-height: 1; }
 .season-txt { text-shadow: 0 1px 2px rgba(0,0,0,.35); }
-.season-x {
-  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
-  width: 22px; height: 22px; padding: 0; line-height: 1;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: transparent; color: var(--gold-light);
-  border: 1px solid rgba(224,187,74,.5); border-radius: 50%;
-  font-size: .7rem; cursor: pointer;
-}
-.season-x:hover, .season-x:focus-visible { background: rgba(224,187,74,.2); outline: none; }
 
 @media (max-width: 680px) {
   html.season-on { --season-h: 30px; }
   .season-bar { font-size: .7rem; letter-spacing: 0; }
   .season-msg { gap: 6px; padding: 0 8px; }
-  .season-ico, .season-x { display: none; }
+  .season-ico { display: none; }
 }
 
 /* ── Popup (home page) ── */

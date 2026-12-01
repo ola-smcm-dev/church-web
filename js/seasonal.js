@@ -76,7 +76,7 @@
   var ARRIVAL_BURST_SECONDS = 10;  // small burst when someone arrives later in Christmas week
   var SPARKLE_EVERY_MS = 5000;     // a small burst every few seconds after that
 
-  var SS_TEST = "ola_season_test_v1", SS_HIDE = "ola_season_bar_hidden_v1";
+  var SS_TEST = "ola_season_test_v1";
   var root = document.documentElement;
   var mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
   var lowEnd = (navigator.hardwareConcurrency || 4) <= 2;
@@ -101,10 +101,10 @@
   (function readTest() {
     var m = /[?&]xmas=([^&#]*)/.exec(window.location.search || "");
     var v = m ? decodeURIComponent(m[1]) : "";
-    if (v === "off") { ssSet(SS_TEST, null); ssSet(SS_HIDE, null); return; }
+    if (v === "off") { ssSet(SS_TEST, null); return; }
     if (v) {
       var t = v === "test" ? presetMs(12, 15, 10, 0, 0) : parseLocal(v);
-      if (t != null) { test.on = true; test.offset = t - Date.now(); ssSet(SS_HIDE, null); saveTest(); }
+      if (t != null) { test.on = true; test.offset = t - Date.now(); saveTest(); }
       return;
     }
     var s = ssGet(SS_TEST);
@@ -135,7 +135,7 @@
 
   /* Reserve the banner's space straight away so the page does not jump when it appears */
   (function early() {
-    try { if (phaseAt(nowMs()).p !== "off" && ssGet(SS_HIDE) !== "1") root.classList.add("season-on"); } catch (e) {}
+    try { if (phaseAt(nowMs()).p !== "off") root.classList.add("season-on"); } catch (e) {}
   })();
 
   /* ═════════ shared animation loop ═════════ */
@@ -161,6 +161,59 @@
   /* ═════════ snow (one small canvas) ═════════ */
   function Snow(canvas, o) {
     var ctx = canvas.getContext("2d"), w = 0, h = 0, flakes = [], on = false, dpr = 1, ro = null;
+    var stars = [], shot = null, shotIn = 0;
+    /* twinkling stars: each fades in and out at its own pace, then reappears somewhere else */
+    function placeStar(st) {
+      var y0 = o.starY0 == null ? 0 : o.starY0, y1 = o.starY1 == null ? 1 : o.starY1;
+      st.x = rnd(0.04, 0.96) * w; st.y = (y0 + Math.random() * (y1 - y0)) * h;
+      st.r = rnd(o.starR0 || 2, o.starR1 || 4);
+      st.sp = rnd(0.9, 1.9);                       // radians per second (one twinkle = about 2-3.5 s)
+      st.warm = Math.random() < 0.55;              // gold or warm white
+    }
+    function makeStars() {
+      var n = Math.round((o.stars || 0) * (lowEnd ? 0.6 : 1));
+      while (stars.length < n) { var st = { p: Math.random() * 3.14 }; placeStar(st); stars.push(st); }
+      stars.length = Math.min(stars.length, n);
+    }
+    function drawStar(x, y, r, a, warm) {
+      ctx.globalAlpha = a * 0.22; ctx.fillStyle = warm ? "#ffd76a" : "#fff";
+      ctx.beginPath(); ctx.arc(x, y, r * 0.9, 0, 6.2832); ctx.fill();        // soft glow
+      ctx.globalAlpha = a; ctx.fillStyle = warm ? "#ffe59a" : "#fffbe8";
+      var k = r * 0.16;                                                      // four-point sparkle
+      ctx.beginPath();
+      ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x + k, y - k, x + r, y);
+      ctx.quadraticCurveTo(x + k, y + k, x, y + r); ctx.quadraticCurveTo(x - k, y + k, x - r, y);
+      ctx.quadraticCurveTo(x - k, y - k, x, y - r); ctx.fill();
+    }
+    function stepStars(dt) {
+      for (var i = 0; i < stars.length; i++) {
+        var st = stars[i]; st.p += st.sp * dt;
+        if (st.p >= 3.1416) { st.p -= 3.1416; placeStar(st); }               // faded out: jump to a new spot
+        var a = Math.sin(st.p); a = a * a;                                   // 0 → 1 → 0
+        if (a > 0.03) drawStar(st.x, st.y, st.r * (0.55 + 0.45 * a), a * 0.95, st.warm);
+      }
+    }
+    /* a rare shooting star (banner only): a short bright streak that crosses in about a second */
+    function stepShot(dt) {
+      if (!o.shoot) return;
+      if (!shot) {
+        shotIn -= dt;
+        if (shotIn > 0) return;
+        var len = Math.min(w * 0.35, 140), ang = rnd(0.2, 0.4);
+        shot = { x: rnd(0.08, 0.6) * w, y: rnd(0.02, 0.2) * h, vx: Math.cos(ang) * len * 1.3, vy: Math.sin(ang) * len * 1.3, t: 0, life: 0.9, tail: len * 0.5 };
+      }
+      shot.t += dt; shot.x += shot.vx * dt; shot.y += shot.vy * dt;
+      var k = shot.t / shot.life;
+      if (k >= 1 || shot.x > w + 20 || shot.y > h + 6) { shot = null; shotIn = rnd(14, 30); return; }
+      var a = Math.sin(k * 3.1416), n = Math.hypot(shot.vx, shot.vy), tx = shot.x - shot.vx / n * shot.tail, ty = shot.y - shot.vy / n * shot.tail;
+      var g = ctx.createLinearGradient(tx, ty, shot.x, shot.y);
+      g.addColorStop(0, "rgba(255,229,154,0)"); g.addColorStop(1, "rgba(255,251,232," + (0.95 * a).toFixed(3) + ")");
+      ctx.globalAlpha = 1; ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(shot.x, shot.y); ctx.stroke();
+      ctx.globalAlpha = a; ctx.fillStyle = "#fffbe8";
+      ctx.beginPath(); ctx.arc(shot.x, shot.y, 1.6, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     function size() {
       var r = canvas.getBoundingClientRect();
       w = Math.max(1, r.width); h = Math.max(1, r.height);
@@ -171,6 +224,8 @@
       if (lowEnd) n = Math.round(n / 2);
       while (flakes.length < n) flakes.push(make(true));
       flakes.length = Math.min(flakes.length, n);
+      for (var i = 0; i < stars.length; i++) placeStar(stars[i]);             // spread them again for the new size
+      makeStars();
     }
     function make(anywhere) {
       return { x: Math.random() * w, y: anywhere ? Math.random() * h : -4, r: rnd(o.r0, o.r1), v: rnd(o.v0, o.v1),
@@ -188,11 +243,12 @@
         ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.2832); ctx.fill();
       }
       ctx.globalAlpha = 1;
+      stepStars(dt); stepShot(dt);
     }
     return {
       start: function () {
         if (on || reduced()) return;
-        on = true; size(); Loop.add(step);
+        on = true; shotIn = rnd(6, 12); size(); Loop.add(step);
         if (window.ResizeObserver) { ro = new ResizeObserver(size); ro.observe(canvas); } else window.addEventListener("resize", size);
       },
       stop: function () {
@@ -312,22 +368,20 @@
 
   /* ═════════ banner (every page) ═════════ */
   var bar = null, barTxt = null, barSnow = null, barTextNow = "";
-  function barHidden() { return ssGet(SS_HIDE) === "1"; }
   function buildBar() {
     if (bar || !document.body) return;
     bar = document.createElement("div");
     bar.id = "olaSeasonBar"; bar.className = "season-bar";
     bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Christmas season");
     bar.innerHTML = '<canvas class="season-snow" aria-hidden="true"></canvas>' +
-      '<div class="season-msg"><span class="season-ico" aria-hidden="true">🎄</span><span class="season-txt"></span></div>' +
-      '<button type="button" class="season-x" aria-label="Hide this banner">✕</button>';
+      '<div class="season-msg"><span class="season-ico" aria-hidden="true">🎄</span><span class="season-txt"></span></div>';
     var skip = document.querySelector(".skip-link");
     if (skip && skip.parentNode === document.body) document.body.insertBefore(bar, skip.nextSibling);
     else document.body.insertBefore(bar, document.body.firstChild);
     barTxt = bar.querySelector(".season-txt");
-    bar.querySelector(".season-x").addEventListener("click", function () { ssSet(SS_HIDE, "1"); destroyBar(); });
     root.classList.add("season-on");
-    barSnow = Snow(bar.querySelector(".season-snow"), { max: 60, density: 900, r0: 0.7, r1: 1.9, v0: 10, v1: 26 });
+    barSnow = Snow(bar.querySelector(".season-snow"), { max: 60, density: 900, r0: 0.7, r1: 1.9, v0: 10, v1: 26,
+                                                       stars: 5, starR0: 2.2, starR1: 3.8, shoot: true });
     barSnow.start();
     barTextNow = "";
   }
@@ -408,7 +462,8 @@
       if (shown || !pop) return; shown = true;
       void wrap.offsetWidth;
       dim.classList.add("xs-open"); wrap.classList.add("xs-open");
-      pop.snow = Snow(wrap.querySelector(".xs-snow"), { max: small() ? 40 : 70, density: 2600, r0: 1, r1: 3, v0: 18, v1: 48 });
+      pop.snow = Snow(wrap.querySelector(".xs-snow"), { max: small() ? 40 : 70, density: 2600, r0: 1, r1: 3, v0: 18, v1: 48,
+                                                       stars: small() ? 7 : 11, starR0: 3.5, starR1: 7, starY0: 0.3, starY1: 0.7 });
       pop.snow.start();
       try { pop.card.focus({ preventScroll: true }); } catch (e) {}   // the card, not the × — so no focus ring shows on every visit; Tab still reaches the ×
     }
@@ -480,7 +535,7 @@
       if (pkind !== "off") { Fx.stop(); closePopNow(); destroyBar(); }
       updateTestUI(ph); return;
     }
-    if (!bar && !barHidden()) buildBar();
+    if (!bar) buildBar();
     if (bar) {
       var txt = barText(ph);
       if (txt !== barTextNow) { barTextNow = txt; barTxt.textContent = txt; }
@@ -573,7 +628,6 @@
         if (ph.p === "off") { testUI.note.textContent = "The season is off at this clock time — jump to a date inside it first."; return; }
         closePopNow(); openPop(ph); testUI.note.textContent = "";
       }],
-      ["Show banner", function () { ssSet(SS_HIDE, null); tick(); testUI.note.textContent = ""; }],
       ["Fireworks 60 s", function () { Fx.full(0); testUI.note.textContent = reduced() ? "Reduced motion is ON, so nothing animates (as a visitor with that setting would see)." : ""; }],
       ["Banner fireworks", function () { Fx.banner(ARRIVAL_BURST_SECONDS); testUI.note.textContent = reduced() ? "Reduced motion is ON." : ""; }],
       ["Stop fireworks", function () { Fx.stop(); }]
@@ -592,7 +646,7 @@
     chk.checked = reduced();
     chk.addEventListener("change", function () { test.rm = chk.checked; saveTest(); resetAll(); tick(); });
     el.querySelector('[data-a="exit"]').addEventListener("click", function () {
-      ssSet(SS_TEST, null); ssSet(SS_HIDE, null);
+      ssSet(SS_TEST, null);
       window.location.href = window.location.pathname;   // back to the normal page, real clock
     });
     var head = el.querySelector(".xs-test-head");
