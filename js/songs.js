@@ -15,6 +15,8 @@
         #songs                browse / search
         #songs/letter=A       songs starting with A
         #songs/song=123       one song (shareable link; the person must sign in first)
+   js/songtags.js (loaded after this file) adds the choir tags and the Mass song lists. It plugs in through  OLAHub.sg  (see the
+   bottom of this file): filters for the list, extra bits on each row and on the song page, and the address  #songs/mass=YYYY-MM-DD.
    Remembered on this device only: language (ola_songs_lang_v1) and text size (ola_songs_size_v1).
    ===================================================== */
 (function () {
@@ -32,9 +34,10 @@
   var elQ = $("sgQ"), elClear = $("sgClear"), elAZ = $("sgAZ"), elList = $("sgList"), elListHead = $("sgListHead"),
       elMore = $("sgMore"), elStatus = $("sgStatus"), elBrowse = $("sgBrowse"), elSong = $("sgSong"),
       elTitle = $("sgTitle"), elLyrics = $("sgLyrics"), elLangML = $("sgLangML"), elLangMG = $("sgLangMG"),
-      elSmaller = $("sgSmaller"), elBigger = $("sgBigger"), elBack = $("sgBack"), elSongMsg = $("sgSongMsg");
+      elSmaller = $("sgSmaller"), elBigger = $("sgBigger"), elBack = $("sgBack"), elSongMsg = $("sgSongMsg"), elMassView = $("stMassView");
   if (!elQ || !elList || !elSong) return;
 
+  var hooks = {};            // filled in by js/songtags.js (all optional)
   var booted = false, curSub = "";
   var songs = [];           // [id, title, chunk]
   var byId = {};            // id -> position in songs
@@ -158,6 +161,7 @@
       renderAZ();
       say("");
       $("sgTotal").textContent = fmt(songs.length) + " songs";
+      if (hooks.ready) { try { hooks.ready(); } catch (e) { /* tags are optional */ } }
       route();
     }).catch(function (e) {
       booted = false;
@@ -221,6 +225,7 @@
         a.appendChild(sn);
       }
       li.appendChild(a);
+      if (hooks.row) { try { hooks.row(li, s[0], a); } catch (e) { /* optional */ } }
       elList.appendChild(li);
     }
     shownCount = end;
@@ -230,13 +235,33 @@
   }
   elMore.addEventListener("click", renderMore);
 
+  /* the tag filters (from js/songtags.js) narrow every list: letters, search results, or all songs */
+  function passes(pos) { return !hooks.pass || hooks.pass(songs[pos][0]); }
+  function filtNote() { return hooks.describe ? hooks.describe() : ""; }
+  function filtering() { return !!(hooks.active && hooks.active()); }
+
   function showLetter(k) {
     curLetter = k;
     markLetter(k);
     elQ.value = ""; elClear.hidden = true;
-    var pos = letters[k] || [];
-    setList("Songs starting with " + k + " (" + fmt(pos.length) + ")", pos.map(function (p) { return { pos: p }; }));
+    var pos = (letters[k] || []).filter(passes), fn = filtNote();
+    setList("Songs starting with " + k + (fn ? " tagged " + fn : "") + " (" + fmt(pos.length) + ")", pos.map(function (p) { return { pos: p }; }));
     say("");
+  }
+  function showFiltered() {
+    curLetter = ""; markLetter("");
+    var pos = [];
+    for (var i = 0; i < songs.length; i++) if (passes(i)) pos.push(i);
+    setList("Songs tagged " + filtNote() + " (" + fmt(pos.length) + ")", pos.map(function (p) { return { pos: p }; }));
+    say("");
+  }
+  /** Shows the list again after a filter or the "adding to the Mass" mode changed. */
+  function rebuild() {
+    if (!songs.length) return;
+    if (elQ.value.trim()) { runSearch(elQ.value); return; }
+    if (curLetter) { showLetter(curLetter); return; }
+    if (filtering()) { showFiltered(); return; }
+    elListHead.textContent = ""; clear(elList); elMore.hidden = true; shown = []; shownCount = 0;
   }
 
   /* ── search ── */
@@ -299,7 +324,7 @@
           else if (sd.mg[i].indexOf(phrase) > -1) rank = 2;
           else if (tokens.every(function (t) { return text.indexOf(t) > -1; })) rank = 3;
         }
-        if (rank < 9) res.push({ pos: i, rank: rank });
+        if (rank < 9 && passes(i)) res.push({ pos: i, rank: rank });
       }
       res.sort(function (a, b) { return a.rank - b.rank || a.pos - b.pos; });
       var total = res.length;
@@ -309,9 +334,10 @@
         else if (r.rank >= 2) { r.snip = matchLine(sd.rawMg[r.pos], normMG, tokens); }
       });
       curLetter = ""; markLetter("");
-      setList(total ? fmt(total) + (total === 1 ? " song" : " songs") + " found for “" + q.trim() + "”" +
+      var fn = filtNote();
+      setList(total ? fmt(total) + (total === 1 ? " song" : " songs") + " found for “" + q.trim() + "”" + (fn ? ", tagged " + fn : "") +
                       (total > MAX_RESULTS ? " (showing the first " + MAX_RESULTS + ")" : "")
-                    : "No results for “" + q.trim() + "”", res);
+                    : "No results for “" + q.trim() + "”" + (fn ? " with these tags" : ""), res);
       say("");   // the list heading (a live region) announces the result count
     }).catch(function (e) {
       if (seq !== searchSeq) return;
@@ -326,6 +352,7 @@
     clear(elList); elMore.hidden = true; shown = []; shownCount = 0;
     curLetter = ""; markLetter("");
     say("");
+    if (filtering()) showFiltered();
     if (curSub) { curSub = ""; try { history.replaceState(null, "", location.pathname + location.search + BASE); } catch (e) {} }
   }
   var timer = 0;
@@ -382,10 +409,11 @@
 
   function openSong(id) {
     var pos = byId[id];
-    elBrowse.hidden = true; elSong.hidden = false;
+    elBrowse.hidden = true; elSong.hidden = false; if (elMassView) elMassView.hidden = true;
     clear(elLyrics); elSongMsg.textContent = "";
     if (pos === undefined) {
       curSong = null;
+      if (hooks.song) { try { hooks.song(0, ""); } catch (e) { /* optional */ } }
       elTitle.textContent = "Song not found";
       elSongMsg.textContent = "That song is not in the list. Please go back and choose another.";
       document.title = "Songs — Our Lady Of Assumption";
@@ -394,6 +422,7 @@
     }
     var s = songs[pos];
     elTitle.textContent = s[1];
+    if (hooks.song) { try { hooks.song(id, s[1]); } catch (e) { /* optional */ } }
     document.title = s[1] + " — Songs — Our Lady Of Assumption";
     curSong = null;
     elLyrics.appendChild(el("p", "sg-msg", "Loading…"));
@@ -433,7 +462,7 @@
   /* ── routing on the page address ── */
   function showBrowse() {
     var wasSong = !elSong.hidden;
-    elSong.hidden = true; elBrowse.hidden = false;
+    elSong.hidden = true; elBrowse.hidden = false; if (elMassView) elMassView.hidden = true;
     document.title = "Songs — Our Lady Of Assumption Syro Malabar Mission, Fairfield CT";
     if (wasSong) window.scrollTo(0, savedScroll);
   }
@@ -441,6 +470,14 @@
   function route() {
     if (!songs.length) return;
     var h = curSub, m;
+    if (elMassView && hooks.mass && (m = /^mass=(\d{4}-\d{2}-\d{2})$/.exec(h))) {
+      firstRoute = false;
+      elBrowse.hidden = true; elSong.hidden = true; elMassView.hidden = false;
+      document.title = "Songs for Mass — Our Lady Of Assumption";
+      window.scrollTo(0, 0);
+      hooks.mass(m[1]);
+      return;
+    }
     if ((m = /^song=(\d+)$/.exec(h))) {
       if (elSong.hidden) { savedScroll = window.pageYOffset || 0; if (!elBrowse.hidden && !firstRoute) inPage = true; }
       firstRoute = false;
@@ -462,6 +499,7 @@
     if (!baseTitle) baseTitle = document.title;
     curSub = sub || "";
     if (!booted) { boot(); return; }
+    if (hooks.shown) { try { hooks.shown(); } catch (e) { /* optional */ } }
     route();
   }
   function leave() { if (baseTitle) document.title = baseTitle; }
@@ -470,10 +508,41 @@
     songs = []; byId = {}; letters = {}; searchData = null; searchLoading = null; chunkCache = {}; shown = []; shownCount = 0;
     curLetter = ""; curSong = null; ver = ""; sp = 1;
     clear(elAZ); clear(elList); clear(elLyrics); elListHead.textContent = ""; elMore.hidden = true; elQ.value = ""; elClear.hidden = true;
-    elSong.hidden = true; elBrowse.hidden = false; say("");
+    elSong.hidden = true; elBrowse.hidden = false; if (elMassView) elMassView.hidden = true; say("");
+    if (hooks.reset) { try { hooks.reset(kind); } catch (e) { /* optional */ } }
     if (kind === "signout") cacheClear();
   }
   Hub.mods.songs = { show: show, leave: leave, reset: reset };
+
+  /* ── for js/songtags.js ── */
+  /** Songs whose title or first four lines contain every word typed (used by "Bulk tag songs"). Resolves to [{ id, title, lines }]. */
+  function findSongs(q, max) {
+    var isML = ML_RE.test(q);
+    var tokens = (isML ? normML(q) : normMG(q)).split(" ").filter(Boolean);
+    if (!tokens.length || tokens.join("").length < 2) return Promise.resolve([]);
+    return loadSearch().then(function (sd) {
+      var out = [];
+      for (var i = 0; i < songs.length && out.length < (max || 400); i++) {
+        var inTitle = false, inLines = false;
+        if (isML) inLines = tokens.every(function (t) { return sd.ml[i].indexOf(t) > -1; });
+        else {
+          inTitle = tokens.every(function (t) { return sd.title[i].indexOf(t) > -1; });
+          if (!inTitle) inLines = tokens.every(function (t) { return (sd.title[i] + " " + sd.mg[i]).indexOf(t) > -1; });
+        }
+        if (inTitle || inLines) out.push({ id: songs[i][0], title: songs[i][1], lines: inTitle ? false : true });
+      }
+      return out;
+    });
+  }
+  Hub.sg = {
+    hooks: hooks,
+    rebuild: rebuild,
+    find: findSongs,
+    count: function () { return songs.length; },
+    has: function (id) { return byId[id] !== undefined; },
+    titleOf: function (id) { var p = byId[id]; return p === undefined ? "" : songs[p][1]; },
+    ready: function () { return booted && songs.length > 0; }
+  };
 
   renderLyrics();
 })();

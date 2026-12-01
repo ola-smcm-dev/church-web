@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261130a">
+  <link rel="stylesheet" href="css/style.css?v=20261201a">
   <script src="js/seasonal.js?v=20261105"></script>
 </head>
 <body class="subpage">
@@ -184,12 +184,17 @@
           <div class="pz-panel" id="pzPanel-songs" role="region" hidden>
             <div class="sg-wrap">
       <div id="sgBrowse">
+                <div id="stPick" class="st-pick" hidden></div>
                 <form class="sg-search" id="sgSearchForm" role="search">
                   <label class="sg-sr" for="sgQ">Search songs</label>
                   <input class="sg-q" id="sgQ" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search by title or first lines (Manglish or മലയാളം)">
                   <button type="button" class="sg-clear" id="sgClear" aria-label="Clear search" hidden>&#x2715;</button>
                 </form>
                 <p class="sg-hint">Searches song titles and the first four lines. <span id="sgTotal"></span></p>
+
+                <section id="stMass" class="st-block" aria-label="Songs for Mass" hidden></section>
+                <section id="stFilter" class="st-block" aria-label="Filter songs by tag" hidden></section>
+                <section id="stTools" class="st-tools" aria-label="Choir tools" hidden></section>
 
                 <nav class="sg-az" id="sgAZ" aria-label="Songs by first letter"></nav>
 
@@ -203,6 +208,7 @@
               <article id="sgSong" hidden>
                 <a href="#" class="sg-back" id="sgBack">&larr; All songs</a>
                 <h2 class="sg-title" id="sgTitle" tabindex="-1"></h2>
+                <div id="stSong" class="st-song" hidden></div>
                 <div class="sg-tools">
                   <div class="sg-seg" role="group" aria-label="Lyrics language">
                     <button type="button" id="sgLangML" class="sg-seg-b" lang="ml" aria-pressed="true">മലയാളം</button>
@@ -216,6 +222,11 @@
                 <p id="sgSongMsg" class="sg-msg"></p>
                 <div id="sgLyrics" class="sg-lyrics"></div>
               </article>
+
+              <article id="stMassView" class="st-mv" hidden></article>
+
+              <div id="stOv" class="st-ov" hidden></div>
+              <div id="stToast" class="st-toast" role="status" aria-live="polite" hidden></div>
             </div>
           </div>
 
@@ -299,6 +310,7 @@
   <a href="#main-content" class="back-to-top" id="backToTop" aria-label="Back to top">&#8679;</a>
   <script src="js/main.js?v=20261129v"></script>
   <script src="js/parishioners.js?v=20261130a"></script>
-  <script src="js/songs.js?v=20261129"></script>
+  <script src="js/songs.js?v=20261201a"></script>
+  <script src="js/songtags.js?v=20261201a"></script>
 </body>
 </html>
