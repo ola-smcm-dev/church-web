@@ -199,19 +199,20 @@
       if (!shot) {
         shotIn -= dt;
         if (shotIn > 0) return;
-        var len = Math.min(w * 0.35, 140), ang = rnd(0.2, 0.4);
-        shot = { x: rnd(0.08, 0.6) * w, y: rnd(0.02, 0.2) * h, vx: Math.cos(ang) * len * 1.3, vy: Math.sin(ang) * len * 1.3, t: 0, life: 0.9, tail: len * 0.5 };
+        var len = Math.min(w * 0.35, o.shotLen || 140), ang = rnd(o.shotA0 || 0.2, o.shotA1 || 0.4);
+        var y0 = o.shotY0 == null ? 0.02 : o.shotY0, y1 = o.shotY1 == null ? 0.2 : o.shotY1;
+        shot = { x: rnd(0.08, 0.6) * w, y: rnd(y0, y1) * h, vx: Math.cos(ang) * len * 1.3, vy: Math.sin(ang) * len * 1.3, t: 0, life: o.shotLife || 0.9, tail: len * 0.5 };
       }
       shot.t += dt; shot.x += shot.vx * dt; shot.y += shot.vy * dt;
       var k = shot.t / shot.life;
-      if (k >= 1 || shot.x > w + 20 || shot.y > h + 6) { shot = null; shotIn = rnd(14, 30); return; }
+      if (k >= 1 || shot.x > w + 20 || shot.y > h + 6) { shot = null; shotIn = rnd((o.shotGap || [14, 30])[0], (o.shotGap || [14, 30])[1]); return; }
       var a = Math.sin(k * 3.1416), n = Math.hypot(shot.vx, shot.vy), tx = shot.x - shot.vx / n * shot.tail, ty = shot.y - shot.vy / n * shot.tail;
       var g = ctx.createLinearGradient(tx, ty, shot.x, shot.y);
       g.addColorStop(0, "rgba(255,229,154,0)"); g.addColorStop(1, "rgba(255,251,232," + (0.95 * a).toFixed(3) + ")");
-      ctx.globalAlpha = 1; ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.lineCap = "round";
+      ctx.globalAlpha = 1; ctx.strokeStyle = g; ctx.lineWidth = o.shotW || 1.6; ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(shot.x, shot.y); ctx.stroke();
       ctx.globalAlpha = a; ctx.fillStyle = "#fffbe8";
-      ctx.beginPath(); ctx.arc(shot.x, shot.y, 1.6, 0, 6.2832); ctx.fill();
+      ctx.beginPath(); ctx.arc(shot.x, shot.y, (o.shotW || 1.6), 0, 6.2832); ctx.fill();
       ctx.globalAlpha = 1;
     }
     function size() {
@@ -248,7 +249,7 @@
     return {
       start: function () {
         if (on || reduced()) return;
-        on = true; shotIn = rnd(6, 12); size(); Loop.add(step);
+        on = true; shotIn = rnd((o.shotFirst || [6, 12])[0], (o.shotFirst || [6, 12])[1]); size(); Loop.add(step);
         if (window.ResizeObserver) { ro = new ResizeObserver(size); ro.observe(canvas); } else window.addEventListener("resize", size);
       },
       stop: function () {
@@ -381,7 +382,7 @@
     barTxt = bar.querySelector(".season-txt");
     root.classList.add("season-on");
     barSnow = Snow(bar.querySelector(".season-snow"), { max: 60, density: 900, r0: 0.7, r1: 1.9, v0: 10, v1: 26,
-                                                       stars: 5, starR0: 2.2, starR1: 3.8, shoot: true });
+                                                       stars: 6, starR0: 3, starR1: 5, starY0: 0.22, starY1: 0.5, shoot: true });
     barSnow.start();
     barTextNow = "";
   }
@@ -463,7 +464,9 @@
       void wrap.offsetWidth;
       dim.classList.add("xs-open"); wrap.classList.add("xs-open");
       pop.snow = Snow(wrap.querySelector(".xs-snow"), { max: small() ? 40 : 70, density: 2600, r0: 1, r1: 3, v0: 18, v1: 48,
-                                                       stars: small() ? 7 : 11, starR0: 3.5, starR1: 7, starY0: 0.3, starY1: 0.7 });
+                                                       stars: small() ? 7 : 11, starR0: 3.5, starR1: 7, starY0: 0.3, starY1: 0.7,
+                                                       shoot: true, shotLen: 190, shotW: 2.2, shotLife: 1.1, shotY0: 0.3, shotY1: 0.5, shotA0: 0.3, shotA1: 0.55,
+                                                       shotFirst: [3, 6], shotGap: [7, 14] });
       pop.snow.start();
       try { pop.card.focus({ preventScroll: true }); } catch (e) {}   // the card, not the × — so no focus ring shows on every visit; Tab still reaches the ×
     }
