@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261201a">
+  <link rel="stylesheet" href="css/style.css?v=20261210a">
   <script src="js/seasonal.js?v=20261201b"></script>
 </head>
 <body class="subpage">
@@ -164,6 +164,13 @@
 
           <!-- section 1 -->
           <div class="pz-panel" id="pzPanel-calendar" role="region" hidden>
+            <!-- two views of this section: the calendar, and the family's own list (#calendar/mine) -->
+            <div class="pz-seg" id="pzSeg" role="group" aria-label="View">
+              <button type="button" class="pz-seg-b" id="pzSegCal" aria-pressed="true">Calendar</button>
+              <button type="button" class="pz-seg-b" id="pzSegMine" aria-pressed="false">My entries</button>
+            </div>
+
+            <div id="pzCalView">
     <p class="pz-intro">Tap a date to see what is already listed and to make a request.</p>
             <ul class="pz-legend" id="pzLegend" aria-label="Key to the calendar"></ul>
 
@@ -178,6 +185,15 @@
 
             <h2 class="pz-list-head" id="pzListHead"></h2>
             <div id="pzList"></div>
+            </div>
+
+            <div id="pzMineView" hidden>
+              <p class="pz-intro">Your family&rsquo;s entries. You can change or cancel an entry up to and including its date.</p>
+              <div id="pzMineStatus" class="pz-status" role="status" aria-live="polite"></div>
+              <p id="pzMineSum" class="pz-msum" hidden></p>
+              <div id="pzMineList"></div>
+              <p class="pz-fine" id="pzMineFine" hidden>Entries that were not made on this page may not be listed here.</p>
+            </div>
           </div>
 
           <!-- section 2 -->
@@ -309,7 +325,7 @@
 
   <a href="#main-content" class="back-to-top" id="backToTop" aria-label="Back to top">&#8679;</a>
   <script src="js/main.js?v=20261129v"></script>
-  <script src="js/parishioners.js?v=20261130a"></script>
+  <script src="js/parishioners.js?v=20261210a"></script>
   <script src="js/songs.js?v=20261201a"></script>
   <script src="js/songtags.js?v=20261201a"></script>
 </body>

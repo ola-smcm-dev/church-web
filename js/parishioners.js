@@ -113,6 +113,7 @@
   }
   function dropSession() {
     state.sess = null; state.cache = {}; state.calReady = false; activeId = "";
+    if (typeof mine !== "undefined") { mine.items = null; mine.stale = false; }
     try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
   }
   function resetModules(kind) {
@@ -344,7 +345,7 @@
     activeId = id;
     applyView(id, list.length > 1);
     if (id === "home") { document.title = baseTitle; return; }
-    if (id === "calendar") { if (!state.calReady) { state.calReady = true; loadMonth(state.month, false); } }
+    if (id === "calendar") { ensureCalendar(); setView(h.sub === "mine" ? "mine" : "cal"); }
     else if (id === "books") {
       if (!booksStarted) {
         booksStarted = true;
@@ -499,7 +500,7 @@
     return wrap;
   }
   function statusTag(s) {
-    var t = el("span", "pz-tag " + (s === "c" ? "pz-tag--c" : "pz-tag--p"), s === "c" ? "✓ Confirmed" : "Requested");
+    var t = el("span", "pz-tag " + (s === "c" ? "pz-tag--c" : (s === "x" ? "pz-tag--x" : "pz-tag--p")), s === "c" ? "✓ Confirmed" : (s === "x" ? "Not accepted" : "Requested"));
     return t;
   }
 
@@ -643,6 +644,7 @@
 
   function onSubmitted(item, kind, type) {
     state.formOpen = true;          // the "thank you" panel is showing: a calendar refresh must not redraw over it
+    mine.items = null;              // the My entries list is read again next time
     var mk = state.dlgDate.slice(0, 7);
     if (item) { state.cache[mk] = (state.cache[mk] || []).concat([item]); }
     if (state.month === mk) render();
@@ -660,12 +662,270 @@
     loadMonth(mk, "refresh");       // pick up anything others did meanwhile
   }
 
+  // ── My entries: the family's own list, with change and cancel ─────────
+  // The server matches entries to the family by the sign-in email. A family may change or cancel an entry up to and
+  // including its date; the parish admins are told by email, and nothing has to be approved again.
+  var mine = { items: null, busy: false, stale: false };
+
+  function addDaysIso(iso, n) { var p = parts(iso); var d = new Date(Date.UTC(p.y, p.m - 1, p.d + n)); return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate()); }
+  function ensureCalendar() { if (!state.calReady) { state.calReady = true; loadMonth(state.month, false); } }
+  function invalidateCalendar() { state.cache = {}; state.calReady = false; }
+  function noteLabel(k) { return (kindInfo(k).textLabel || "").replace(/\s*\(optional\)\s*/i, "").trim() || "Notes"; }
+
+  function setView(v) {
+    var m = v === "mine";
+    show($("pzCalView"), !m); show($("pzMineView"), m);
+    $("pzSegCal").setAttribute("aria-pressed", m ? "false" : "true");
+    $("pzSegMine").setAttribute("aria-pressed", m ? "true" : "false");
+    if (m) loadMine(); else ensureCalendar();
+  }
+  $("pzSegCal").addEventListener("click", function () { if (location.hash !== "#calendar") location.hash = "#calendar"; else setView("cal"); });
+  $("pzSegMine").addEventListener("click", function () { if (location.hash !== "#calendar/mine") location.hash = "#calendar/mine"; else setView("mine"); });
+
+  function loadMine() {
+    if (!state.sess) return;
+    var st = $("pzMineStatus");
+    if (mine.items) renderMine(); else st.textContent = "Loading your entries…";
+    if (mine.busy) { mine.stale = true; return; }
+    mine.busy = true;
+    api({ action: "mine", session: state.sess.session }).then(function (r) {
+      mine.busy = false;
+      if (mine.stale) { mine.stale = false; loadMine(); return; }
+      if (r && r.ok) { if (r.today) state.today = r.today; mine.items = r.items || []; st.textContent = ""; renderMine(); return; }
+      if (r && (r.code === "session" || r.code === "not_listed")) { sessionEnded(r.message); if (r.code === "not_listed") say(r.message, "warn", true); return; }
+      st.textContent = mine.items ? "" : ((r && r.message) || "Could not load your entries.");
+    });
+  }
+
+  function renderMine() {
+    var box = $("pzMineList"), items = mine.items || [], today = todayStr();
+    clear(box);
+    var sum = $("pzMineSum"), year = today.slice(0, 4), counts = {}, order = [];
+    items.forEach(function (i) {
+      if (i.s === "c" && i.d.slice(0, 4) === year) { if (!counts[i.k]) { counts[i.k] = 0; order.push(i.k); } counts[i.k]++; }
+    });
+    if (order.length) {
+      sum.textContent = "Confirmed in " + year + ": " + order.map(function (k) { return kindInfo(k).short + " " + counts[k]; }).join(" · ");
+      show(sum, true);
+    } else show(sum, false);
+    show($("pzMineFine"), true);
+    if (!items.length) {
+      box.appendChild(el("p", "pz-empty", "Nothing here yet. Requests you make from the calendar will appear in this list."));
+      return;
+    }
+    var upcoming = items.filter(function (i) { return i.d >= today; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+    var past = items.filter(function (i) { return i.d < today; });
+    function group(title, list) {
+      if (!list.length) return;
+      box.appendChild(el("h3", "pz-mhead", title));
+      list.forEach(function (i) { box.appendChild(entryRow(i)); });
+    }
+    group("Coming up", upcoming);
+    var years = [];
+    past.forEach(function (i) { var y = i.d.slice(0, 4); if (years.indexOf(y) < 0) years.push(y); });
+    years.sort().reverse();
+    years.forEach(function (y) { group(y === year ? "Earlier this year" : y, past.filter(function (i) { return i.d.slice(0, 4) === y; })); });
+  }
+
+  function entryRow(i) {
+    var row = el("div", "pz-mrow " + (i.s === "c" ? "is-c" : (i.s === "x" ? "is-x" : "is-p")));
+    var top = el("div", "pz-mtop");
+    top.appendChild(el("span", "pz-mdate", longDate(i.d)));
+    top.appendChild(statusTag(i.s));
+    row.appendChild(top);
+    row.appendChild(el("p", "pz-mkind", kindTitle(i.k, i.t)));
+    if (i.i) row.appendChild(el("p", "pz-mnote", noteLabel(i.k) + ": " + i.i));
+    if (i.e) {
+      var acts = el("div", "pz-macts");
+      var ed = el("button", "pz-btn pz-btn--sm", "Change"); ed.type = "button";
+      ed.setAttribute("aria-label", "Change the entry for " + longDate(i.d));
+      ed.addEventListener("click", function () { openEntryDialog(i, ed, "edit"); });
+      var cn = el("button", "pz-btn pz-btn--sm pz-btn--danger", "Cancel entry"); cn.type = "button";
+      cn.setAttribute("aria-label", "Cancel the entry for " + longDate(i.d));
+      cn.addEventListener("click", function () { openEntryDialog(i, cn, "cancel"); });
+      acts.appendChild(ed); acts.appendChild(cn);
+      row.appendChild(acts);
+    }
+    return row;
+  }
+
+  // the change / cancel dialog reuses the date dialog
+  function openEntryDialog(item, opener, mode) {
+    state.opener = opener || null;
+    state.dlgDate = item.d;
+    state.formOpen = true;            // keeps calendar refreshes from redrawing over this dialog
+    state.rid = newId();
+    if (mode === "cancel") renderCancel(item); else renderEdit(item);
+    show(dlg, true);
+    document.body.classList.add("pz-lock");
+    dlgTitle.focus();
+  }
+
+  function whatOptions() {
+    var out = [];
+    requestKinds().forEach(function (k) {
+      var inf = kindInfo(k);
+      if (inf.types.length > 1) inf.types.forEach(function (t) { out.push({ k: k, t: t, label: t }); });
+      else out.push({ k: k, t: inf.types[0] || "", label: inf.label });
+    });
+    return out;
+  }
+
+  function entryChanged(item) { mine.items = (mine.items || []).filter(function (x) { return x.id !== item.id; }); }
+
+  function renderEdit(item) {
+    clear(dlgBody);
+    dlgTitle.textContent = "Change this entry";
+    dlgBody.appendChild(el("p", "pz-formdate", "Now: " + longDate(item.d) + " — " + kindTitle(item.k, item.t)));
+    var form = el("form", "pz-form"); form.setAttribute("novalidate", "novalidate");
+
+    var opts = whatOptions();
+    var wl = el("label", "pz-lab", "What"); wl.setAttribute("for", "pzEWhat");
+    var sel = el("select", "pz-in"); sel.id = "pzEWhat";
+    var chosen = -1;
+    opts.forEach(function (o, n) {
+      var op = el("option", null, o.label); op.value = String(n); sel.appendChild(op);
+      if (o.k === item.k && o.t === item.t) chosen = n;
+    });
+    if (chosen < 0) opts.forEach(function (o, n) { if (chosen < 0 && o.k === item.k) chosen = n; });
+    sel.value = String(Math.max(chosen, 0));
+    form.appendChild(wl); form.appendChild(sel);
+
+    var dl = el("label", "pz-lab", "Date"); dl.setAttribute("for", "pzEDate");
+    var di = el("input", "pz-in"); di.id = "pzEDate"; di.type = "date"; di.value = item.d;
+    di.min = todayStr(); di.max = addDaysIso(todayStr(), (state.sess && state.sess.maxDaysAhead) || 400);
+    form.appendChild(dl); form.appendChild(di);
+
+    var tl = el("label", "pz-lab"); tl.setAttribute("for", "pzEText");
+    var ta = el("textarea", "pz-in"); ta.id = "pzEText"; ta.rows = 3; ta.maxLength = 300; ta.value = item.i || "";
+    form.appendChild(tl); form.appendChild(ta);
+    function syncText() {
+      var o = opts[+sel.value] || opts[0], inf = kindInfo(o ? o.k : item.k);
+      tl.textContent = inf.textLabel; ta.placeholder = inf.hint;
+    }
+    sel.addEventListener("change", syncText); syncText();
+
+    var pl = el("label", "pz-lab", "Phone (optional)"); pl.setAttribute("for", "pzEPhone");
+    var ph = el("input", "pz-in"); ph.id = "pzEPhone"; ph.type = "tel"; ph.maxLength = 25; ph.autocomplete = "tel"; ph.inputMode = "tel"; ph.value = item.p || "";
+    form.appendChild(pl); form.appendChild(ph);
+
+    form.appendChild(el("p", "pz-fine", item.s === "c"
+      ? "This entry stays confirmed. The parish admins will be told about your changes by email."
+      : "This entry still waits for approval, now with your changes. The parish admins will be told by email."));
+    var msg = el("p", "pz-formmsg"); msg.setAttribute("role", "alert"); form.appendChild(msg);
+
+    var row = el("div", "pz-actions");
+    var save = el("button", "pz-btn pz-btn--primary", "Save changes"); save.type = "submit";
+    var back = el("button", "pz-btn", "Back"); back.type = "button";
+    back.addEventListener("click", function () { closeDialog(); });
+    row.appendChild(save); row.appendChild(back); form.appendChild(row);
+
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      if (save.disabled) return;
+      var o = opts[+sel.value] || opts[0];
+      var date = di.value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { msg.textContent = "Please choose a date."; di.focus(); return; }
+      if (date < todayStr()) { msg.textContent = "That date has already passed. Please choose a later date."; di.focus(); return; }
+      save.disabled = true; save.textContent = "Saving…"; msg.textContent = "";
+      api({ action: "update", session: state.sess.session, id: item.id, v: item.v, kind: o.k, type: o.t, date: date, text: ta.value, phone: ph.value, rid: state.rid }).then(function (r) {
+        if (r && r.ok) { editDone(item, r); return; }
+        save.disabled = false; save.textContent = "Save changes";
+        changeFailed(r, msg, save);
+      });
+    });
+    dlgBody.appendChild(form);
+  }
+
+  function changeFailed(r, msg, btn) {
+    var code = r && r.code;
+    if (code === "session" || code === "not_listed") { sessionEnded(r.message); return; }
+    msg.textContent = (r && r.message) || "That could not be saved. Please try again.";
+    if (code === "date_taken" || code === "duplicate") invalidateCalendar();
+    if (code === "changed" || code === "gone" || code === "past" || code === "closed" || code === "not_yours") {
+      if (btn) btn.disabled = true;            // the page is out of date: the list is read again, then the dialog can be closed
+      loadMine();
+    }
+  }
+
+  function editDone(item, r) {
+    invalidateCalendar();
+    if (r.item) {
+      mine.items = (mine.items || []).map(function (x) { return x.id === item.id ? r.item : x; });
+    }
+    renderMine();
+    clear(dlgBody);
+    dlgTitle.textContent = r.nochange ? "Nothing changed" : "Saved";
+    var ok = el("div", "pz-done");
+    ok.appendChild(el("p", "pz-done-big", r.nochange ? "No changes were made." : "Your changes are saved."));
+    if (r.item) ok.appendChild(el("p", null, longDate(r.item.d) + " — " + kindTitle(r.item.k, r.item.t)));
+    if (!r.nochange) ok.appendChild(el("p", "pz-fine", "The parish admins have been told by email."));
+    doneButton(ok);
+    dlgBody.appendChild(ok);
+    dlgTitle.focus();
+    loadMine();
+  }
+
+  function doneButton(parent) {
+    var close = el("button", "pz-btn pz-btn--primary", "Done"); close.type = "button";
+    close.addEventListener("click", function () {
+      closeDialog(true);
+      var list = $("pzMineList"); list.setAttribute("tabindex", "-1"); try { list.focus(); } catch (e) { /* ignore */ }
+    });
+    parent.appendChild(close);
+  }
+
+  function renderCancel(item) {
+    clear(dlgBody);
+    dlgTitle.textContent = "Cancel this entry?";
+    var box = el("div", "pz-sumbox");
+    box.appendChild(el("p", "pz-mdate", longDate(item.d)));
+    box.appendChild(el("p", "pz-mkind", kindTitle(item.k, item.t)));
+    if (item.i) box.appendChild(el("p", "pz-mnote", noteLabel(item.k) + ": " + item.i));
+    dlgBody.appendChild(box);
+    dlgBody.appendChild(el("p", "pz-fine", item.s === "c"
+      ? "This entry is confirmed. If you cancel it, it is taken off the calendar and the parish admins are told by email."
+      : "It is taken off the list and the parish admins are told by email."));
+    var msg = el("p", "pz-formmsg"); msg.setAttribute("role", "alert"); dlgBody.appendChild(msg);
+    var row = el("div", "pz-actions");
+    var yes = el("button", "pz-btn pz-btn--dangerfill", "Yes, cancel this entry"); yes.type = "button";
+    var keep = el("button", "pz-btn pz-btn--primary", "Keep it"); keep.type = "button";
+    keep.addEventListener("click", function () { closeDialog(); });
+    yes.addEventListener("click", function () {
+      if (yes.disabled) return;
+      yes.disabled = true; yes.textContent = "Cancelling…"; msg.textContent = "";
+      api({ action: "cancel", session: state.sess.session, id: item.id, v: item.v, rid: state.rid }).then(function (r) {
+        if (r && r.ok) { cancelDone(item); return; }
+        yes.disabled = false; yes.textContent = "Yes, cancel this entry";
+        changeFailed(r, msg, yes);
+      });
+    });
+    row.appendChild(yes); row.appendChild(keep);
+    dlgBody.appendChild(row);
+  }
+
+  function cancelDone(item) {
+    invalidateCalendar();
+    entryChanged(item);
+    renderMine();
+    clear(dlgBody);
+    dlgTitle.textContent = "Entry cancelled";
+    var ok = el("div", "pz-done");
+    ok.appendChild(el("p", "pz-done-big", "Your entry was cancelled."));
+    ok.appendChild(el("p", null, longDate(item.d) + " — " + kindTitle(item.k, item.t)));
+    ok.appendChild(el("p", "pz-fine", "The parish admins have been told by email."));
+    doneButton(ok);
+    dlgBody.appendChild(ok);
+    dlgTitle.focus();
+    loadMine();
+  }
+
   // keyboard: Escape closes, Tab stays inside the dialog
   document.addEventListener("keydown", function (ev) {
     if (dlg.hidden) return;
     if (ev.key === "Escape") { ev.preventDefault(); closeDialog(); return; }
     if (ev.key !== "Tab") return;
-    var f = dlg.querySelectorAll('button:not([disabled]), input, textarea, [tabindex="0"], #pzDlgTitle');
+    var f = dlg.querySelectorAll('button:not([disabled]), input, textarea, select, [tabindex="0"], #pzDlgTitle');
     var list = Array.prototype.filter.call(f, function (n) { return n.offsetParent !== null || n === dlgTitle; });
     if (!list.length) return;
     var first = list[0], last = list[list.length - 1];
