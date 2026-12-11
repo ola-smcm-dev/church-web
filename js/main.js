@@ -61,7 +61,7 @@ const CONFIG = {
 
   // ── Facebook ─────────────────────────────────────
   // Your Facebook Page URL (e.g. "https://www.facebook.com/StMaryParish")
-  facebookPageUrl:   "https://www.facebook.com/ourladyofassumptionsmcc",
+  facebookPageUrl:   "https://www.facebook.com/ourladyofassumptionsyromalabar",
 
   // ── YouTube ──────────────────────────────────────
   // Channel link (footer, Contact, and the Videos & Photos page).
