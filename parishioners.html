@@ -128,12 +128,27 @@
           <h2 class="pz-h">Ask for access</h2>
           <p id="pzAccWho"></p>
           <form id="pzAccForm" class="pz-aform" novalidate>
-            <label class="pz-lab" for="pzAccFamily">Your family name</label>
-            <input class="pz-ain" id="pzAccFamily" type="text" maxlength="60" autocomplete="family-name" placeholder="For example: Kurian Family">
+            <fieldset class="pz-who" id="pzAccWhoSet">
+              <legend class="pz-lab">How should the priest read out your names?</legend>
+              <label class="pz-radio"><input type="radio" name="pzAccWhoKind" id="pzAccWho1" value="one"> <span>Just me <span class="pz-fine">(one first name)</span></span></label>
+              <label class="pz-radio"><input type="radio" name="pzAccWhoKind" id="pzAccWho2" value="two"> <span>Husband and wife <span class="pz-fine">(two first names, for example George &amp; Mary)</span></span></label>
+            </fieldset>
+            <p class="pz-fine pz-namehelp">Please give <strong>first names only</strong> (no surname). Use the same names for both email addresses of your family.</p>
+            <div id="pzAccOne" hidden>
+              <label class="pz-lab" for="pzAccFirst">Your first name</label>
+              <input class="pz-ain" id="pzAccFirst" type="text" maxlength="25" autocomplete="off" autocapitalize="words" placeholder="For example: George">
+            </div>
+            <div id="pzAccTwo" hidden>
+              <label class="pz-lab" for="pzAccHusband">Husband&rsquo;s first name</label>
+              <input class="pz-ain" id="pzAccHusband" type="text" maxlength="25" autocomplete="off" autocapitalize="words" placeholder="For example: George">
+              <label class="pz-lab" for="pzAccWife">Wife&rsquo;s first name</label>
+              <input class="pz-ain" id="pzAccWife" type="text" maxlength="25" autocomplete="off" autocapitalize="words" placeholder="For example: Mary">
+            </div>
+            <p class="pz-fine pz-nameprev" id="pzAccPrev" aria-live="polite"></p>
             <label class="pz-lab" for="pzAccPhone">Phone (optional)</label>
             <input class="pz-ain" id="pzAccPhone" type="tel" maxlength="25" autocomplete="tel" inputmode="tel">
             <div class="pz-hp" aria-hidden="true"><label for="pzAccWeb">Leave this box empty</label><input id="pzAccWeb" type="text" tabindex="-1" autocomplete="off"></div>
-            <p class="pz-fine">Your family name, this email address and your phone number (if you give it) are sent to the parish admins, who will check that you belong to our parish family and add you to the list. See the <a href="privacy.html">Privacy Policy</a>.</p>
+            <p class="pz-fine">Your names, this email address and your phone number (if you give it) are sent to the parish admins, who will check that you belong to our parish family and add you to the list. See the <a href="privacy.html">Privacy Policy</a>.</p>
             <p id="pzAccMsg" class="pz-amsg" role="alert"></p>
             <div class="pz-aactions">
               <button type="submit" class="pz-abtn pz-abtn--primary" id="pzAccSend">Send request</button>

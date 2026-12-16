@@ -32,7 +32,7 @@
   function $(id) { return document.getElementById(id); }
   var elLoading = $("pzLoading"), elSignin = $("pzSignin"), elAccess = $("pzAccess"), elMain = $("pzMain"), elMsg = $("pzMsg"), elBtn = $("pzGoogleBtn");
 
-  var state = { sess: null, month: "", today: "", cache: {}, opener: null, dlgDate: "", formOpen: false, rid: "", calReady: false };
+  var state = { sess: null, month: "", today: "", cache: {}, blocked: {}, opener: null, dlgDate: "", formOpen: false, rid: "", calReady: false };
   var Hub = window.OLAHub = window.OLAHub || {};
   Hub.mods = Hub.mods || {};
   var baseTitle = document.title, activeId = "", booksStarted = false;
@@ -199,7 +199,7 @@
     showScreen("loading");
     api({ action: "signin", idToken: resp.credential }).then(function (r) {
       if (r && r.ok) {
-        state.sess = { session: r.session, expires: r.expires, family: r.family, today: r.today, limits: r.limits || {}, kinds: r.kinds || {}, maxDaysAhead: r.maxDaysAhead || 400, sections: r.sections || [] };
+        state.sess = { session: r.session, expires: r.expires, family: r.family, today: r.today, limits: r.limits || {}, auto: r.auto || {}, kinds: r.kinds || {}, maxDaysAhead: r.maxDaysAhead || 400, sections: r.sections || [] };
         saveSession(state.sess);
         enterMain();
         return;
@@ -215,17 +215,58 @@
 
   // ── "Ask for access": shown after a Google sign-in that is not on the parish list ───────────
   var acc = { ticket: "", email: "", shownAt: 0, busy: false };
+
+  // The two first names -> "George & Mary" (the server builds it again, so every entry looks the same).
+  function oneFirstName(raw) {
+    var s = String(raw || "").replace(/\s+/g, " ").trim();
+    if (!s) return { v: "" };
+    if (s.length > 25 || !/^[\u00C0-\u024F\u0900-\u0DFFA-Za-z][\u00C0-\u024F\u0900-\u0DFFA-Za-z .'\u2019-]*$/.test(s) || s.split(" ").length > 3 ||
+        /(^|\s)(and|family|families|household|mr|mrs|ms)\.?(\s|$)/i.test(s) || s.replace(/[^A-Za-z\u00C0-\u024F\u0900-\u0DFF]/g, "").length < 2) return { bad: true };
+    if (s === s.toLowerCase() || s === s.toUpperCase()) s = s.toLowerCase().replace(/(^|[\s.'\u2019-])([A-Za-z\u00C0-\u024F])/g, function (m, a, b) { return a + b.toUpperCase(); });
+    return { v: s };
+  }
+  var BAD_NAME = "Please type just one first name in each box: letters only, no surname, no & and no \"and\".";
+  // Which of the two choices is picked, and the names that go with it.
+  function whoKind() { return $("pzAccWho1").checked ? "one" : $("pzAccWho2").checked ? "two" : ""; }
+  function coupleNames() {
+    var kind = whoKind();
+    if (!kind) return { error: "Please choose one of the two options above.", focus: "pzAccWho1" };
+    if (kind === "one") {
+      var f = oneFirstName($("pzAccFirst").value);
+      if (f.bad) return { error: BAD_NAME, focus: "pzAccFirst" };
+      if (!f.v) return { error: "Please type your first name.", focus: "pzAccFirst" };
+      return { kind: kind, first: f.v, names: f.v };
+    }
+    var a = oneFirstName($("pzAccHusband").value), b = oneFirstName($("pzAccWife").value);
+    if (a.bad) return { error: BAD_NAME, focus: "pzAccHusband" };
+    if (b.bad) return { error: BAD_NAME, focus: "pzAccWife" };
+    if (!a.v || !b.v) return { error: "Please type the first name of the husband and of the wife, or choose \u201cJust me\u201d.", focus: a.v ? "pzAccWife" : "pzAccHusband" };
+    return { kind: kind, h: a.v, w: b.v, names: a.v + " & " + b.v };
+  }
+  function showNamePreview() {
+    var kind = whoKind();
+    show($("pzAccOne"), kind === "one"); show($("pzAccTwo"), kind === "two");
+    var cn = kind ? coupleNames() : {};
+    $("pzAccPrev").textContent = cn.names ? "Your names will appear as: " + cn.names : "";
+  }
+  ["pzAccFirst", "pzAccHusband", "pzAccWife"].forEach(function (id) { $(id).addEventListener("input", showNamePreview); });
+  ["pzAccWho1", "pzAccWho2"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      showNamePreview();
+      try { $(whoKind() === "one" ? "pzAccFirst" : "pzAccHusband").focus(); } catch (e) { /* ignore */ }
+    });
+  });
   function showAccessForm(email, ticket) {
     acc.ticket = ticket; acc.email = email || ""; acc.shownAt = Date.now(); acc.busy = false;
-    $("pzAccWho").textContent = "You signed in as " + acc.email + ". This email address is not on the parish list yet. If you belong to our parish family, tell us your family name and the parish admins will add you.";
+    $("pzAccWho").textContent = "You signed in as " + acc.email + ". This email address is not on the parish list yet. If you belong to our parish family, tell us your first name, or the first names of husband and wife, and the parish admins will add you.";
     show($("pzAccWho"), true);
-    $("pzAccFamily").value = ""; $("pzAccPhone").value = ""; $("pzAccWeb").value = "";
+    $("pzAccWho1").checked = false; $("pzAccWho2").checked = false; $("pzAccFirst").value = ""; $("pzAccHusband").value = ""; $("pzAccWife").value = ""; show($("pzAccOne"), false); show($("pzAccTwo"), false); $("pzAccPrev").textContent = ""; $("pzAccPhone").value = ""; $("pzAccWeb").value = "";
     $("pzAccMsg").textContent = "";
     var send = $("pzAccSend"); send.disabled = false; send.textContent = "Send request";
     show($("pzAccForm"), true); show($("pzAccDone"), false);
     $("pzAccess").querySelector(".pz-h").textContent = "Ask for access";
     showScreen("access");
-    try { $("pzAccFamily").focus(); } catch (e) { /* ignore */ }
+    try { $("pzAccWho1").focus(); } catch (e) { /* ignore */ }
   }
   function showAccessDone(email, title, text, canSignIn) {
     $("pzAccess").querySelector(".pz-h").textContent = "Ask for access";
@@ -239,13 +280,13 @@
   function sendAccess(ev) {
     ev.preventDefault();
     if (acc.busy) return;
-    var msg = $("pzAccMsg"), send = $("pzAccSend"), fam = $("pzAccFamily").value.replace(/\s+/g, " ").trim();
+    var msg = $("pzAccMsg"), send = $("pzAccSend"), cn = coupleNames();
     msg.textContent = "";
-    if (fam.length < 2) { msg.textContent = "Please type your family name (for example: Thomas Family)."; $("pzAccFamily").focus(); return; }
+    if (cn.error) { msg.textContent = cn.error; try { $(cn.focus || "pzAccWho1").focus(); } catch (e) { /* ignore */ } return; }
     acc.busy = true; send.disabled = true; send.textContent = "Sending…";
     var wait = Math.max(0, 4500 - (Date.now() - acc.shownAt));         // the server wants a few seconds between the refusal and the request
     setTimeout(function () {
-      api({ action: "requestaccess", ticket: acc.ticket, family: fam, phone: $("pzAccPhone").value, hp: $("pzAccWeb").value }).then(function (r) {
+      api({ action: "requestaccess", ticket: acc.ticket, who: cn.kind, first: cn.first, husband: cn.h, wife: cn.w, phone: $("pzAccPhone").value, hp: $("pzAccWeb").value }).then(function (r) {
         acc.busy = false;
         if (r && r.ok) {
           if (r.state === "listed") showAccessDone(acc.email, "You are already on the list", r.message, true);
@@ -377,6 +418,7 @@
       if (r && r.ok) {
         if (r.today) state.today = r.today;
         state.cache[month] = r.items || [];
+        state.blocked[month] = r.blocked || [];
         $("pzStatus").textContent = "";
         if (state.month === month) render();
         if (state.dlgDate && state.dlgDate.slice(0, 7) === month && !state.formOpen) renderDialog();
@@ -524,6 +566,25 @@
     if (!silent && state.opener && document.body.contains(state.opener)) { try { state.opener.focus(); } catch (e) { /* ignore */ } }
   }
 
+  // Days that cannot be requested (from the "Blocked Dates" tab). Returns { kind: reason } for one date.
+  function blockedOn(date) {
+    var out = {};
+    ((state.blocked && state.blocked[date.slice(0, 7)]) || []).forEach(function (b) {
+      if (b.d !== date) return;
+      (b.k || []).forEach(function (k) { out[k] = b.r || ""; });
+    });
+    return out;
+  }
+  function autoKind(k) { return !!(state.sess && state.sess.auto && state.sess.auto[k]); }
+  function confirmNote(kinds) {
+    var a = [], m = [];
+    kinds.forEach(function (k) { (autoKind(k) ? a : m).push(kindInfo(k).short || kindInfo(k).label); });
+    var t = "";
+    if (a.length) t += a.join(" and ") + (a.length > 1 ? " are" : " is") + " confirmed straight away. ";
+    if (m.length) t += m.join(" and ") + (m.length > 1 ? " stay" : " stays") + " “Requested” until the parish admins approve" + (m.length > 1 ? " them." : " it.");
+    return t.trim();
+  }
+
   function renderDialog() {
     var date = state.dlgDate;
     if (!date) return;
@@ -556,6 +617,7 @@
     var sess = state.sess;
     var lim = sess.limits || {};
     var kinds = requestKinds();
+    var blk = blockedOn(date);
     var choose = el("div", "pz-choose");
     kinds.forEach(function (k) {
       var count = its.filter(function (i) { return i.k === k; }).length;
@@ -563,13 +625,15 @@
       var full = lim[k] && count >= lim[k];
       var b = el("button", "pz-kind"); b.type = "button"; b.setAttribute("data-kind", k);
       b.appendChild(el("span", "pz-kind-t", kindInfo(k).label));
-      var why = mine ? "Your family has already requested this" : (full ? "Already taken for this date" : "");
+      var isBlocked = Object.prototype.hasOwnProperty.call(blk, k);
+      var why = isBlocked ? "Not available on this date" + (blk[k] ? ": " + blk[k] : "")
+              : mine ? "Your family has already requested this" : (full ? "Already taken for this date" : "");
       if (why) { b.disabled = true; b.appendChild(el("span", "pz-kind-w", why)); }
       else b.addEventListener("click", function () { openForm(k); });
       choose.appendChild(b);
     });
     dlgBody.appendChild(choose);
-    var hint = el("p", "pz-fine", "Requests are shown as “Requested” until the parish admins approve them.");
+    var hint = el("p", "pz-fine", confirmNote(kinds));
     dlgBody.appendChild(hint);
   }
 
@@ -610,12 +674,13 @@
     var ph = el("input", "pz-in"); ph.id = "pzPhone"; ph.type = "tel"; ph.maxLength = 25; ph.autocomplete = "tel"; ph.inputMode = "tel";
     form.appendChild(pLab); form.appendChild(ph);
 
-    form.appendChild(el("p", "pz-fine", "Your family name (" + sess.family + ") will be shown to other signed-in parishioners on the calendar. Anything you type in the notes box, and your phone number, are seen only by the parish admins."));
+    form.appendChild(el("p", "pz-fine", "Your names (" + sess.family + ") will be shown to other signed-in parishioners on the calendar. Anything you type in the notes box, and your phone number, are seen only by the parish admins."));
 
     var msg = el("p", "pz-formmsg"); msg.setAttribute("role", "alert"); form.appendChild(msg);
 
     var row = el("div", "pz-actions");
-    var submit = el("button", "pz-btn pz-btn--primary", "Send request"); submit.type = "submit";
+    var sendLabel = autoKind(kind) ? "Confirm" : "Send request";
+    var submit = el("button", "pz-btn pz-btn--primary", sendLabel); submit.type = "submit";
     var cancel = el("button", "pz-btn", "Back"); cancel.type = "button";
     cancel.addEventListener("click", function () { state.formOpen = false; renderDialog(); dlgTitle.focus(); });
     row.appendChild(submit); row.appendChild(cancel);
@@ -630,11 +695,11 @@
       submit.disabled = true; submit.textContent = "Sending…"; msg.textContent = "";
       api({ action: "submit", session: sess.session, kind: kind, type: chosen, date: date, text: ta.value, phone: ph.value, rid: state.rid }).then(function (r) {
         if (r && r.ok) { onSubmitted(r.item, kind, chosen); return; }
-        submit.disabled = false; submit.textContent = "Send request";
+        submit.disabled = false; submit.textContent = sendLabel;
         var code = r && r.code;
         if (code === "session" || code === "not_listed") { sessionEnded(r.message); return; }
         msg.textContent = (r && r.message) || "Your request could not be sent. Please try again.";
-        if (code === "date_taken" || code === "duplicate") { delete state.cache[date.slice(0, 7)]; loadMonth(date.slice(0, 7), "refresh"); }
+        if (code === "date_taken" || code === "duplicate" || code === "blocked") { delete state.cache[date.slice(0, 7)]; loadMonth(date.slice(0, 7), "refresh"); }
       });
     });
 
@@ -649,11 +714,14 @@
     if (item) { state.cache[mk] = (state.cache[mk] || []).concat([item]); }
     if (state.month === mk) render();
     clear(dlgBody);
-    dlgTitle.textContent = "Request sent";
+    var instant = !!(item && item.s === "c");
+    dlgTitle.textContent = instant ? "Confirmed" : "Request sent";
     var ok = el("div", "pz-done");
-    ok.appendChild(el("p", "pz-done-big", "Thank you. Your request was sent."));
+    ok.appendChild(el("p", "pz-done-big", instant ? "Thank you. It is confirmed." : "Thank you. Your request was sent."));
     ok.appendChild(el("p", null, longDate(state.dlgDate) + " — " + type));
-    ok.appendChild(el("p", "pz-fine", "It now shows as “Requested”. The parish admins will review it, and you will receive an email when it is decided."));
+    ok.appendChild(el("p", "pz-fine", instant
+      ? "It now shows as “Confirmed”, and we have emailed you the details. You can change or cancel it under My entries up to and including the day."
+      : "It now shows as “Requested”. The parish admins will review it, and you will receive an email when it is decided."));
     var close = el("button", "pz-btn pz-btn--primary", "Done"); close.type = "button";
     close.addEventListener("click", function () { closeDialog(); });
     ok.appendChild(close);
@@ -669,7 +737,7 @@
 
   function addDaysIso(iso, n) { var p = parts(iso); var d = new Date(Date.UTC(p.y, p.m - 1, p.d + n)); return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate()); }
   function ensureCalendar() { if (!state.calReady) { state.calReady = true; loadMonth(state.month, false); } }
-  function invalidateCalendar() { state.cache = {}; state.calReady = false; }
+  function invalidateCalendar() { state.cache = {}; state.blocked = {}; state.calReady = false; }
   function noteLabel(k) { return (kindInfo(k).textLabel || "").replace(/\s*\(optional\)\s*/i, "").trim() || "Notes"; }
 
   function setView(v) {
@@ -809,9 +877,17 @@
     var ph = el("input", "pz-in"); ph.id = "pzEPhone"; ph.type = "tel"; ph.maxLength = 25; ph.autocomplete = "tel"; ph.inputMode = "tel"; ph.value = item.p || "";
     form.appendChild(pl); form.appendChild(ph);
 
-    form.appendChild(el("p", "pz-fine", item.s === "c"
-      ? "This entry stays confirmed. The parish admins will be told about your changes by email."
-      : "This entry still waits for approval, now with your changes. The parish admins will be told by email."));
+    var noteP = el("p", "pz-fine");
+    function syncNote() {
+      var o = opts[+sel.value] || opts[0], k = o ? o.k : item.k, to = k !== item.k;
+      noteP.textContent = to
+        ? (autoKind(k) ? "This will be confirmed straight away. The parish admins will be told about your changes by email."
+                       : "A change to this kind of entry has to be approved by the parish admins again. It shows as “Requested” until they do.")
+        : item.s === "c" ? "This entry stays confirmed. The parish admins will be told about your changes by email."
+        : "This entry still waits for approval, now with your changes. The parish admins will be told by email.";
+    }
+    sel.addEventListener("change", syncNote); syncNote();
+    form.appendChild(noteP);
     var msg = el("p", "pz-formmsg"); msg.setAttribute("role", "alert"); form.appendChild(msg);
 
     var row = el("div", "pz-actions");
@@ -841,7 +917,7 @@
     var code = r && r.code;
     if (code === "session" || code === "not_listed") { sessionEnded(r.message); return; }
     msg.textContent = (r && r.message) || "That could not be saved. Please try again.";
-    if (code === "date_taken" || code === "duplicate") invalidateCalendar();
+    if (code === "date_taken" || code === "duplicate" || code === "blocked") invalidateCalendar();
     if (code === "changed" || code === "gone" || code === "past" || code === "closed" || code === "not_yours") {
       if (btn) btn.disabled = true;            // the page is out of date: the list is read again, then the dialog can be closed
       loadMine();
