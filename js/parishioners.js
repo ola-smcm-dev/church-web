@@ -132,8 +132,16 @@
       if (r && r.ok) return r;
       var code = (r && r.code) || "error";
       if (code === "session" || code === "not_listed") { sessionEnded(r.message); if (code === "not_listed") say(r.message, "warn", true); }
-      throw fail(code, r && r.message);
+      var err = fail(code, r && r.message); err.data = r;
+      throw err;
     });
+  };
+  // The Family Profile section tells the page whether the family has a profile (for the reminder on the landing screen).
+  Hub.setFam = function (f) {
+    if (!state.sess) return;
+    state.sess.fam = { has: !!(f && f.has), invites: Number(f && f.invites) || 0 };
+    saveSession(state.sess);
+    renderFamNote();
   };
 
   // ── screens ───────────────────────────────────────────────────
@@ -199,14 +207,14 @@
     showScreen("loading");
     api({ action: "signin", idToken: resp.credential }).then(function (r) {
       if (r && r.ok) {
-        state.sess = { session: r.session, expires: r.expires, family: r.family, today: r.today, limits: r.limits || {}, auto: r.auto || {}, kinds: r.kinds || {}, maxDaysAhead: r.maxDaysAhead || 400, sections: r.sections || [] };
+        state.sess = { session: r.session, expires: r.expires, family: r.family, today: r.today, limits: r.limits || {}, auto: r.auto || {}, kinds: r.kinds || {}, maxDaysAhead: r.maxDaysAhead || 400, sections: r.sections || [], fam: r.fam || null };
         saveSession(state.sess);
         enterMain();
         return;
       }
       var code = r && r.code;
       if (code === "not_listed" && r.access === "waiting") { showAccessDone(r.email, "Your request is already waiting for approval", "You do not need to send it again. The parish admins will add you once they have checked your details; then sign in again with this same Google account (" + (r.email || "") + ").", false); return; }
-      if (code === "not_listed" && r.ticket) { showAccessForm(r.email, r.ticket); return; }
+      if (code === "not_listed" && r.ticket) { showAccessForm(r.email, r.ticket, !!r.listed); return; }
       startSignin((r && r.message) || "Sign-in did not work. Please try again.", code === "not_listed" || code === "account_mismatch" ? "warn" : "error");
       if (code === "not_listed") say((r.message || "") + (r.email ? " (You signed in as " + r.email + ".)" : "") + (r.access === "declined" ? " The parish has already looked at an earlier request from this account." : ""), "warn", true);
       if (code === "account_mismatch") say(r.message, "warn", true);
@@ -256,10 +264,11 @@
       try { $(whoKind() === "one" ? "pzAccFirst" : "pzAccHusband").focus(); } catch (e) { /* ignore */ }
     });
   });
-  function showAccessForm(email, ticket) {
+  function showAccessForm(email, ticket, listed) {
     acc.ticket = ticket; acc.email = email || ""; acc.shownAt = Date.now(); acc.busy = false;
     $("pzAccWho").textContent = "You signed in as " + acc.email + ". This email address is not on the parish list yet. If you belong to our parish family, tell us your first name, or the first names of husband and wife, and the parish admins will add you.";
     show($("pzAccWho"), true);
+    show($("pzAccListed"), !!listed);
     $("pzAccWho1").checked = false; $("pzAccWho2").checked = false; $("pzAccFirst").value = ""; $("pzAccHusband").value = ""; $("pzAccWife").value = ""; show($("pzAccOne"), false); show($("pzAccTwo"), false); $("pzAccPrev").textContent = ""; $("pzAccPhone").value = ""; $("pzAccWeb").value = "";
     $("pzAccMsg").textContent = "";
     var send = $("pzAccSend"); send.disabled = false; send.textContent = "Send request";
@@ -358,6 +367,21 @@
       });
     }
     list.forEach(function (x) { var pn = $("pzPanel-" + x.id); if (pn) pn.setAttribute("aria-label", x.label); });
+    renderFamNote();
+  }
+  function renderFamNote() {
+    var box = $("pzFamNote");
+    if (!box) return;
+    clear(box);
+    var f = state.sess && state.sess.fam, has = sections().some(function (x) { return x.id === "family"; });
+    if (!f || !has) { show(box, false); return; }
+    var text = f.invites > 0 ? "A parish family has listed you as part of their family. Please open your Family Profile to answer."
+             : (!f.has ? "Please complete your Family Profile. It only takes a few minutes, and everything except the family head's name is optional." : "");
+    if (!text) { show(box, false); return; }
+    box.appendChild(document.createTextNode(text + " "));
+    var a = el("a", null, "Open Family Profile"); a.href = "#family";
+    box.appendChild(a);
+    show(box, true);
   }
   function applyView(id, many) {
     show($("pzHub"), id === "home");

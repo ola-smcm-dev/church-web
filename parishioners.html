@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261210a">
+  <link rel="stylesheet" href="css/style.css?v=20261218a">
   <script src="js/seasonal.js?v=20261201b"></script>
 </head>
 <body class="subpage">
@@ -103,7 +103,7 @@
       <div class="page-hero-inner container">
         <p class="page-hero-eyebrow">Our Parish</p>
         <h1>Parishioners</h1>
-        <p class="page-hero-sub">Content for registered parishioners</p>
+        <p class="page-hero-sub">Content for parishioners</p>
       </div>
     </div>
 
@@ -116,7 +116,7 @@
 
         <div id="pzSignin" class="pz-card pz-center" hidden>
           <h2 class="pz-h">Parishioners only</h2>
-          <p>This area is for registered parishioners. Sign in with the Google account (Gmail) registered with the parish to see content that is meant only for our parish family. More content will be added over time.</p>
+          <p>This area is for parishioners and regular visitors of our parish. Sign in with the Google account (Gmail) the parish has on its list to see content meant for our parish family. More content will be added over time.</p>
           <div id="pzGoogleBtn" class="pz-gbtn"></div>
           <p id="pzMsg" class="pz-msg" role="alert" aria-live="assertive"></p>
           <p class="pz-fine">You stay signed in on this device for a few hours. On a shared phone or computer, please use Sign out when you finish.</p>
@@ -127,6 +127,7 @@
         <div id="pzAccess" class="pz-card" hidden>
           <h2 class="pz-h">Ask for access</h2>
           <p id="pzAccWho"></p>
+          <p id="pzAccListed" class="pz-msg pz-msg--info" hidden>Your email address was listed by a parish family. Please send the request below so the parish can add you.</p>
           <form id="pzAccForm" class="pz-aform" novalidate>
             <fieldset class="pz-who" id="pzAccWhoSet">
               <legend class="pz-lab">How should the priest read out your names?</legend>
@@ -173,6 +174,7 @@
 
           <!-- landing: one card per section -->
           <div id="pzHub" hidden>
+            <p class="pz-msg pz-msg--info" id="pzFamNote" hidden></p>
             <p class="pz-intro">Choose what you would like to open.</p>
             <div class="sub-cards" id="pzCards"></div>
           </div>
@@ -261,6 +263,16 @@
             </div>
           </div>
 
+          <!-- Family Profile (js/family.js; the section is listed by the server after sign-in) -->
+          <div class="pz-panel" id="pzPanel-family" role="region" hidden>
+            <div id="pzFamilyRoot" aria-live="polite"></div>
+          </div>
+
+          <!-- section 4: Photos (js/photos.js; the tab is listed by the server only when a photo folder is set up) -->
+          <div class="pz-panel" id="pzPanel-photos" role="region" hidden>
+            <div id="pzPhotosRoot" aria-live="polite"></div>
+          </div>
+
           <!-- section 3 (the box is filled by initPrayerBooks in js/main.js when the section is opened) -->
           <div class="pz-panel" id="pzPanel-books" role="region" hidden>
             <div id="pzBooksRoot" class="books-root" aria-live="polite">
@@ -343,5 +355,7 @@
   <script src="js/parishioners.js?v=20261210a"></script>
   <script src="js/songs.js?v=20261201a"></script>
   <script src="js/songtags.js?v=20261201a"></script>
+  <script src="js/photos.js?v=20261216a"></script>
+  <script src="js/family.js?v=20261218a"></script>
 </body>
 </html>
