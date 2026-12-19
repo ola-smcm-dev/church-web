@@ -4607,3 +4607,49 @@ select.pz-in { appearance: auto; }
 .fp-check { display: flex; align-items: flex-start; gap: .7rem; min-height: 44px; font-weight: 700; color: var(--navy); cursor: pointer; }
 .fp-check input { flex: 0 0 auto; width: 24px; height: 24px; margin: .1rem 0 0; accent-color: var(--navy); }
 @media (min-width: 640px) { .fp-grid { grid-template-columns: 1fr 1fr; } }
+
+/* ── Parishioners page: Family Profile as a profile to look at ── */
+.fp-hero { margin: .2rem 0 .9rem; }
+.fp-photowrap { max-width: 560px; margin: 0 auto .8rem; }
+.fp-photo { position: relative; width: 100%; aspect-ratio: 3 / 2; border-radius: 14px; overflow: hidden; background: linear-gradient(150deg, var(--navy-dark) 0%, var(--navy-light) 100%); border: 2px solid var(--gold-dark); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; }
+.fp-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.fp-photo-ini { font-family: var(--font-heading); font-size: clamp(2rem, 9vw, 3.4rem); font-weight: 700; color: var(--gold-light); letter-spacing: .04em; }
+.fp-photo-hint { color: var(--cream); font-size: .95rem; }
+.fp-photoacts { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; justify-content: center; }
+.fp-photowrap .pz-msg { text-align: center; margin: .4rem 0 0; }
+.fp-photowrap .pz-fine { text-align: center; margin: .4rem 0 0; }
+.fp-idrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; }
+.fp-who { min-width: 0; flex: 1 1 14rem; }
+.fp-bigname { margin: 0; font-family: var(--font-heading); font-size: clamp(1.6rem, 6vw, 2.2rem); line-height: 1.15; color: var(--navy); overflow-wrap: anywhere; }
+.fp-sub { margin: .2rem 0 0; color: var(--text-muted); font-weight: 700; }
+.fp-card { margin: 0 0 1rem; padding: .9rem 1rem 1rem; background: var(--white); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); }
+.fp-card-h { margin: 0 0 .6rem; font-size: 1.1rem; color: var(--navy); }
+.fp-dl { margin: 0; display: grid; gap: .55rem; }
+.fp-dl dt { font-size: .82rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+.fp-dl dd { margin: 0; color: var(--navy); font-weight: 700; overflow-wrap: anywhere; }
+.fp-dl dd.fp-none { font-weight: 400; font-style: italic; color: var(--text-muted); }
+.fp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; }
+.fp-li { display: flex; align-items: flex-start; gap: .8rem; min-width: 0; }
+.fp-li-t { min-width: 0; flex: 1 1 auto; }
+.fp-li-n { margin: 0; font-weight: 800; color: var(--navy); overflow-wrap: anywhere; }
+.fp-li-s { margin: .1rem 0 0; font-size: .92rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.fp-badge { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.1rem; color: #fff; background: var(--navy); }
+.fp-bd1 { background: #2f6b5a; }
+.fp-bd2 { background: #8a1c1c; }
+.fp-bd3 { background: var(--gold); color: var(--navy-dark); }
+.fp-contact { margin: .2rem 0 0; font-weight: 700; color: var(--navy); overflow-wrap: anywhere; word-break: break-word; }
+.fp-addc { min-height: 44px; display: inline-flex; align-items: center; }
+.fp-logins { margin: .9rem 0 0; padding-top: .7rem; border-top: 1px solid var(--border); }
+.fp-soonrow { display: grid; grid-template-columns: auto 1fr; gap: .1rem .8rem; padding: .55rem .7rem; background: var(--cream); border-radius: 8px; align-items: baseline; }
+.fp-soond { font-weight: 800; color: var(--navy); }
+.fp-soont { font-weight: 700; color: var(--navy); overflow-wrap: anywhere; }
+.fp-soons { grid-column: 2; font-size: .88rem; color: var(--text-muted); }
+.fp-soons.is-c { color: #2f6b5a; font-weight: 700; }
+.fp-all { display: inline-flex; align-items: center; min-height: 44px; margin-top: .4rem; font-weight: 700; }
+.fp-discard { padding: .8rem 1rem; border: 2px solid #8a1c1c; border-radius: 10px; background: #fbeeee; }
+.fp-discard[hidden] { display: none; }
+.fp-viewcard { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .fp-soonrow { grid-template-columns: 1fr; }
+  .fp-soons { grid-column: 1; }
+}

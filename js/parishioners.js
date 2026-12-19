@@ -137,6 +137,9 @@
     });
   };
   // The Family Profile section tells the page whether the family has a profile (for the reminder on the landing screen).
+  // Small helpers the section modules share (the kind names and wording come from the server after sign-in).
+  Hub.entryTitle = function (k, t) { return kindTitle(k, t); };
+  Hub.shortDate = function (iso) { return shortDate(iso); };
   Hub.setFam = function (f) {
     if (!state.sess) return;
     state.sess.fam = { has: !!(f && f.has), invites: Number(f && f.invites) || 0 };
